@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta http-equiv="Cache-Control" content="no-cache">
 <meta name="apple-mobile-web-app-title" content="تجارتي">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -22,8 +23,8 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"SF Arabic","Geeza Pro",system-ui,sans-serif;font-size:16px}
-body{padding:env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom))}
-header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 16px 10px;display:flex;align-items:center;justify-content:space-between}
+body{padding:0 0 calc(80px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(14px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;justify-content:space-between}
 header h1{margin:0;font-size:26px;font-weight:800}
 main{padding:0 14px}
 .card{background:var(--card);border-radius:var(--r);padding:14px;margin-bottom:12px;border:1px solid var(--line)}
@@ -62,7 +63,7 @@ nav button{flex:1;background:none;color:var(--mute);padding:6px 0;font-size:11px
 nav button svg{width:24px;height:24px}
 nav button.on{color:var(--pri)}
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:20;display:none}
-.sheet{visibility:hidden;position:fixed;left:0;right:0;bottom:0;max-height:92vh;overflow:auto;background:var(--card);border-radius:22px 22px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));z-index:21;transform:translateY(105%);transition:transform .25s}
+.sheet{visibility:hidden;position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 24px);bottom:0;overflow:auto;-webkit-overflow-scrolling:touch;background:var(--card);border-radius:22px 22px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));z-index:21;transform:translateY(105%);transition:transform .25s}
 .sheet.open{transform:none;visibility:visible}
 .sheet h2{margin:4px 0 6px;font-size:20px}
 .cost-line{display:grid;grid-template-columns:1.4fr 1fr .9fr auto;gap:6px;margin-bottom:6px;align-items:center}
@@ -87,11 +88,10 @@ nav button.on{color:var(--pri)}
 <main id="view"></main>
 
 <nav id="nav">
-  <button data-v="products" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>المنتجات</button>
-  <button data-v="sales"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6h15l-2 9H8z"/><path d="M6 6L5 3H2"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>المبيعات</button>
-  <button data-v="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>الإحصائية</button>
-  <button data-v="restock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>الشراء</button>
-  <button data-v="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>المزيد</button>
+  <button data-v="products" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6h15l-2 9H8z"/><path d="M6 6L5 3H2"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>المشتريات</button>
+  <button data-v="sales"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></svg>المبيعات</button>
+  <button data-v="store"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>المخزن</button>
+  <button data-v="finance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>المالية</button>
 </nav>
 
 <div class="sheet-bg" id="bg"></div>
@@ -102,14 +102,16 @@ nav button.on{color:var(--pri)}
 <script>
 /* ========== البيانات ========== */
 const KEY='tijarati_v1';
-let D={products:[],sales:[],expenses:[],settings:{cur:'ر.س',defMargin:30}};
+let D={products:[],sales:[],expenses:[],settings:{cur:'د.ك',defMargin:30}};
 try{const s=localStorage.getItem(KEY);if(s)D=Object.assign(D,JSON.parse(s));}catch(e){}
+if(D.settings.cur==='ر.س')D.settings.cur='د.ك';
 function save(){try{localStorage.setItem(KEY,JSON.stringify(D));}catch(e){toast('تعذر الحفظ على الجهاز');}}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const today=()=>new Date().toISOString().slice(0,10);
 const n=v=>{v=parseFloat(String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(',','.'));return isFinite(v)?v:0};
 const r2=v=>Math.round(v*100)/100;
-const money=v=>(r2(v)).toLocaleString('en-US',{maximumFractionDigits:2})+' '+D.settings.cur;
+const r3=v=>Math.round(v*1000)/1000;
+const money=v=>(r3(v)).toLocaleString('en-US',{maximumFractionDigits:3})+' '+D.settings.cur;
 const qtyf=v=>(r2(v)).toLocaleString('en-US');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $=id=>document.getElementById(id);
@@ -154,7 +156,7 @@ function totals(from,to){
 
 /* ========== واجهة ========== */
 let cur='products', q='', statRange='all';
-const titles={products:'المنتجات',sales:'المبيعات',stats:'الإحصائية',restock:'احتياج الشراء',more:'المزيد'};
+const titles={products:'المشتريات',sales:'المبيعات',store:'المخزن',finance:'المالية',more:'الإعدادات والأفكار'};
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 function go(v){cur=v;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));render();window.scrollTo(0,0);}
 function ask(msg,fn){const w=$('ask');$('askT').textContent=msg;w.style.display='flex';$('askY').onclick=()=>{w.style.display='none';fn()};$('askN').onclick=()=>w.style.display='none';}
@@ -166,9 +168,12 @@ $('bg').onclick=closeSheet;
 function render(){
   $('title').textContent=titles[cur];
   const h=$('hdrBtn');h.innerHTML='';
-  if(cur==='products'){h.innerHTML='<button class="sm" onclick="productForm()">+ منتج</button>';}
-  if(cur==='sales'){h.innerHTML='<button class="sm" onclick="saleForm()">+ بيع</button>';}
-  ({products:vProducts,sales:vSales,stats:vStats,restock:vRestock,more:vMore})[cur]();
+  let b='';
+  if(cur==='products')b='<button class="sm" onclick="productForm()">+ منتج جديد</button>';
+  if(cur==='sales')b='<button class="sm" onclick="saleForm()">+ بيع</button>';
+  if(cur==='finance')b='<button class="sm" onclick="expForm()">+ مصروف</button>';
+  h.innerHTML='<div class="row">'+b+'<button class="sm ghost" aria-label="الإعدادات" onclick="go(\'more\')">⚙︎</button></div>';
+  ({products:vProducts,sales:vSales,store:vStore,finance:vFinance,more:vMore})[cur]();
 }
 
 /* ---- المنتجات ---- */
@@ -313,7 +318,7 @@ function saleForm(pid){
     <div class="row" style="margin-top:14px"><button class="block" onclick="saveSale()">تسجيل</button><button class="ghost" onclick="closeSheet()">إلغاء</button></div>`);
   fillSale();
 }
-function fillSale(){const p=D.products.find(x=>x.id===$('sP').value);$('sPr').value=r2(pStats(p).sellPrice);calcSale();}
+function fillSale(){const p=D.products.find(x=>x.id===$('sP').value);$('sPr').value=r3(pStats(p).sellPrice);calcSale();}
 function calcSale(){const p=D.products.find(x=>x.id===$('sP').value),s=pStats(p);const qn=n($('sQ').value),pr=n($('sPr').value);
   $('sSum').innerHTML=`<div class="kv"><span>الإجمالي</span><b>${money(qn*pr)}</b></div><div class="kv"><span>التكلفة</span><b>${money(qn*s.unitCost)}</b></div><div class="kv"><span>الربح</span><b style="color:${qn*(pr-s.unitCost)<0?'var(--red)':''}">${money(qn*(pr-s.unitCost))}</b></div>${qn>s.stock?'<div class="mute" style="color:var(--red)">⚠️ العدد أكبر من المخزون المتوفر ('+qtyf(s.stock)+')</div>':''}`;}
 function saveSale(){
@@ -333,7 +338,7 @@ function vSales(){
 }
 function delSale(id){ask('حذف عملية البيع؟ (ترجع الكمية للمخزون)',()=>{D.sales=D.sales.filter(s=>s.id!==id);save();render();});}
 
-/* ---- الإحصائية ---- */
+/* ---- المالية ---- */
 function rangeDates(){
   const d=new Date(),iso=x=>x.toISOString().slice(0,10);
   if(statRange==='today')return [today(),today()];
@@ -341,59 +346,67 @@ function rangeDates(){
   if(statRange==='month'){return [today().slice(0,8)+'01',today()];}
   return [null,null];
 }
-function vStats(){
+function vFinance(){
   const [f,t]=rangeDates();const T=totals(f,t);
-  const rows=D.products.map(p=>{const s=pStats(p);const sales=D.sales.filter(x=>x.pid===p.id&&(!f||x.date>=f)&&(!t||x.date<=t));return {p,s,sold:sales.reduce((a,x)=>a+x.qty,0),profit:sales.reduce((a,x)=>a+x.qty*(x.price-x.unitCost),0)}}).sort((a,b)=>b.profit-a.profit);
+  let sellValue=0;D.products.forEach(p=>{const s=pStats(p);sellValue+=s.stock*s.sellPrice;});
+  const rows=D.products.map(p=>{const sales=D.sales.filter(x=>x.pid===p.id&&(!f||x.date>=f)&&(!t||x.date<=t));return {p,sold:sales.reduce((a,x)=>a+x.qty,0),rev:sales.reduce((a,x)=>a+x.qty*x.price,0),profit:sales.reduce((a,x)=>a+x.qty*(x.price-x.unitCost),0)}}).sort((a,b)=>b.profit-a.profit);
   const maxP=Math.max(1,...rows.map(r=>Math.abs(r.profit)));
   const margin=T.revenue?T.gross/T.revenue*100:0;
+  const ex=D.expenses.filter(e=>(!f||e.date>=f)&&(!t||e.date<=t)).sort((a,b)=>b.date.localeCompare(a.date));
   $('view').innerHTML=`
-  <div class="tabs">${[['all','الكل'],['today','اليوم'],['week','آخر ٧ أيام'],['month','هذا الشهر']].map(([k,l])=>`<button class="sm ${statRange===k?'':'ghost'}" onclick="statRange='${k}';vStats()">${l}</button>`).join('')}</div>
-  <div class="stat hl" style="margin-bottom:10px"><div class="mute">صافي الأرباح (بعد المصاريف)</div><div class="v" style="font-size:30px">${money(T.net)}</div></div>
+  <h3 style="margin:4px 4px 8px">قيمة البضاعة</h3>
   <div class="grid2">
-    <div class="stat"><div class="mute">المبيعات</div><div class="v">${money(T.revenue)}</div></div>
-    <div class="stat"><div class="mute">ربح المبيعات</div><div class="v">${money(T.gross)}</div></div>
-    <div class="stat"><div class="mute">حبات مباعة</div><div class="v">${qtyf(T.soldUnits)}</div></div>
-    <div class="stat"><div class="mute">المصاريف العامة</div><div class="v">${money(T.expenses)}</div></div>
-    <div class="stat"><div class="mute">نسبة الربح الفعلية</div><div class="v">${r2(margin)}%</div></div>
-    <div class="stat"><div class="mute">عدد العمليات</div><div class="v">${T.salesCount}</div></div>
+    <div class="stat"><div class="mute">قيمة البضاعة بالمخزن (التكلفة)</div><div class="v">${money(T.stockValue)}</div></div>
+    <div class="stat"><div class="mute">قيمتها بسعر البيع</div><div class="v">${money(sellValue)}</div></div>
+    <div class="stat"><div class="mute">ربح متوقع من البضاعة الباقية</div><div class="v">${money(T.expected)}</div></div>
+    <div class="stat"><div class="mute">كل اللي صرفته على الشراء</div><div class="v">${money(T.invested)}</div></div>
   </div>
-  <h3 style="margin:18px 4px 8px">المخزون الحالي</h3>
+  <div class="tabs" style="margin-top:18px">${[['all','الكل'],['today','اليوم'],['week','آخر ٧ أيام'],['month','هذا الشهر']].map(([k,l])=>`<button class="sm ${statRange===k?'':'ghost'}" onclick="statRange='${k}';vFinance()">${l}</button>`).join('')}</div>
   <div class="grid2">
-    <div class="stat"><div class="mute">حبات بالمخزون</div><div class="v">${qtyf(T.stockUnits)}</div></div>
-    <div class="stat"><div class="mute">قيمة المخزون (تكلفة)</div><div class="v">${money(T.stockValue)}</div></div>
-    <div class="stat"><div class="mute">ربح متوقع من المخزون</div><div class="v">${money(T.expected)}</div></div>
-    <div class="stat"><div class="mute">إجمالي رأس المال المصروف</div><div class="v">${money(T.invested)}</div></div>
+    <div class="stat"><div class="mute">قيمة المبيعات</div><div class="v">${money(T.revenue)}</div></div>
+    <div class="stat"><div class="mute">الأرباح من المبيعات</div><div class="v">${money(T.gross)}</div></div>
+    <div class="stat"><div class="mute">المصاريف العامة</div><div class="v" style="color:var(--red)">${money(T.expenses)}</div></div>
+    <div class="stat"><div class="mute">نسبة الربح · حبات مباعة</div><div class="v">${r2(margin)}% · ${qtyf(T.soldUnits)}</div></div>
   </div>
-  <div class="card" style="margin-top:12px" onclick="go('restock')"><div class="row between"><div><b>تحتاج شراء</b><div class="mute">${T.needCount} منتج منخفض أو نافد</div></div><b class="num" style="color:var(--amb)">${money(T.needCost)}</b></div></div>
-  <h3 style="margin:18px 4px 8px">ترتيب المنتجات حسب الربح</h3>
-  <div class="card list">${rows.map(r=>`<div class="item" style="display:block"><div class="row between"><b>${esc(r.p.name)}</b><span class="num">${money(r.profit)}</span></div><div class="mute">مباع ${qtyf(r.sold)} · متبقي ${qtyf(r.s.stock)}</div><div class="bar"><i style="width:${Math.abs(r.profit)/maxP*100}%;${r.profit<0?'background:var(--red)':''}"></i></div></div>`).join('')||'<div class="empty">لا بيانات</div>'}</div>`;
+  <div class="stat hl" style="margin-top:10px"><div class="mute">صافي الأرباح (بعد المصاريف)</div><div class="v" style="font-size:30px">${money(T.net)}</div></div>
+  <h3 style="margin:18px 4px 8px">الأرباح حسب المنتج</h3>
+  <div class="card list">${rows.map(r=>`<div class="item" style="display:block"><div class="row between"><b>${esc(r.p.name)}</b><span class="num">${money(r.profit)}</span></div><div class="mute">مباع ${qtyf(r.sold)} · مبيعات ${money(r.rev)}</div><div class="bar"><i style="width:${Math.abs(r.profit)/maxP*100}%;${r.profit<0?'background:var(--red)':''}"></i></div></div>`).join('')||'<div class="empty">لا بيانات</div>'}</div>
+  <div class="row between" style="margin:18px 4px 8px"><h3 style="margin:0">المصاريف العامة</h3><button class="sm ghost" onclick="expForm()">+ مصروف</button></div>
+  <div class="card list">${ex.map(e=>`<div class="item"><div><b>${esc(e.name)}</b><div class="mute">${e.date}</div></div><div class="row"><b class="num" style="color:var(--red)">−${money(e.amount)}</b><button class="x sm" onclick="delExp('${e.id}')">✕</button></div></div>`).join('')||'<div class="empty">لا مصاريف (إعلانات، تغليف، إيجار…)</div>'}</div>`;
+}
+function expForm(){
+  openSheet(`<h2>مصروف عام</h2><div class="mute">إيجار، إعلانات، تغليف، اشتراكات… تنخصم من صافي الأرباح</div>
+    <label>المسمى</label><input id="eN" list="eL"><datalist id="eL"><option>إعلانات</option><option>تغليف</option><option>إيجار</option><option>اشتراك متجر</option><option>بنزين/توصيل</option></datalist>
+    <div class="grid2"><div><label>المبلغ</label><input id="eA" inputmode="decimal"></div><div><label>التاريخ</label><input id="eD" type="date" value="${today()}"></div></div>
+    <div class="row" style="margin-top:14px"><button class="block" onclick="addExp()">إضافة</button><button class="ghost" onclick="closeSheet()">إلغاء</button></div>`);
 }
 
-/* ---- احتياج الشراء ---- */
-function vRestock(){
+/* ---- المخزن ---- */
+function vStore(){
   const rows=D.products.map(p=>({p,s:pStats(p)})).sort((a,b)=>({out:0,low:1,ok:2}[a.s.status]-{out:0,low:1,ok:2}[b.s.status]));
-  const need=rows.filter(r=>r.s.status!=='ok');
+  const need=rows.filter(r=>r.s.need>0);
   const tot=need.reduce((a,r)=>a+r.s.needCost,0);
-  $('view').innerHTML=`<div class="stat hl" style="margin-bottom:12px"><div class="mute">ميزانية الشراء المطلوبة تقريباً</div><div class="v" style="font-size:28px">${money(tot)}</div><div class="mute">${need.length} منتج يحتاج شراء · محسوبة بآخر متوسط تكلفة</div></div>
-  <div class="card list">${rows.map(({p,s})=>{const st=s.status==='out'?'<span class="pill p-out">نفد</span>':s.status==='low'?'<span class="pill p-low">منخفض</span>':'<span class="pill p-ok">كافي</span>';
-    return `<div class="item"><div><b>${esc(p.name)}</b> ${st}<div class="mute">المتوفر ${qtyf(s.stock)} · حد التنبيه ${qtyf(s.min)} · المستهدف ${qtyf(s.target)}</div>${!s.min&&!s.target?'<div class="mute" style="color:var(--amb)">حدد حد التنبيه من تعديل المنتج</div>':''}</div>
-    <div style="text-align:left">${s.need?`<b class="num">اشترِ ${qtyf(s.need)}</b><div class="mute">${money(s.needCost)}</div>`:''}<button class="sm ghost" style="margin-top:4px" onclick="productForm('${p.id}','batch')">شراء</button></div></div>`}).join('')||'<div class="empty">أضف منتجات أولاً</div>'}</div>
-  <div class="mute" style="padding:4px 6px">المنتج يظهر "يحتاج شراء" إذا وصل مخزونه لحد التنبيه أو أقل، والكمية المقترحة = المستهدف − المتوفر.</div>`;
+  const units=rows.reduce((a,r)=>a+r.s.stock,0),val=rows.reduce((a,r)=>a+r.s.stockValue,0),sold=rows.reduce((a,r)=>a+r.s.sold,0);
+  $('view').innerHTML=`<div class="grid2">
+    <div class="stat"><div class="mute">حبات بالمخزن</div><div class="v">${qtyf(units)}</div></div>
+    <div class="stat"><div class="mute">حبات مباعة</div><div class="v">${qtyf(sold)}</div></div>
+    <div class="stat"><div class="mute">قيمة المخزن</div><div class="v">${money(val)}</div></div>
+    <div class="stat" style="background:var(--amb2);border-color:var(--amb2)"><div class="mute">تحتاج شراء بـ</div><div class="v" style="color:var(--amb)">${money(tot)}</div></div>
+  </div>
+  <div class="card list" style="margin-top:12px">${rows.map(({p,s})=>{const st=s.status==='out'?'<span class="pill p-out">نفد</span>':s.status==='low'?'<span class="pill p-low">منخفض</span>':'<span class="pill p-ok">متوفر</span>';
+    return `<div class="item"><div style="flex:1"><div class="row" style="gap:6px"><b>${esc(p.name)}</b> ${st}</div>
+      <div class="mute">المتوفر <b>${qtyf(s.stock)}</b> · المباع ${qtyf(s.sold)} · القيمة ${money(s.stockValue)}</div>
+      ${s.need?`<div class="mute" style="color:var(--amb)">اشترِ ${qtyf(s.need)} حبة ≈ ${money(s.needCost)}</div>`:''}
+      ${!s.min&&!s.target?'<div class="mute">حدد حد التنبيه من تعديل المنتج</div>':''}</div>
+      <button class="sm ghost" onclick="productForm('${p.id}','batch')">شراء</button></div>`}).join('')||'<div class="empty">أضف منتجات من المشتريات</div>'}</div>
+  <div class="mute" style="padding:4px 6px">يطلع "اشترِ" إذا وصل المخزون لحد التنبيه أو أقل، والكمية = المستهدف − المتوفر.</div>`;
 }
 
 /* ---- المزيد: مصاريف + إعدادات + نسخ احتياطي + أفكار ---- */
-let moreTab='exp';
+let moreTab='ideas';
 function vMore(){
-  const tabs=[['exp','المصاريف العامة'],['ideas','أفكار الإدارة'],['set','الإعدادات والنسخ']];
+  const tabs=[['ideas','أفكار الإدارة'],['set','الإعدادات والنسخ']];
   let html=`<div class="tabs">${tabs.map(([k,l])=>`<button class="sm ${moreTab===k?'':'ghost'}" onclick="moreTab='${k}';vMore()">${l}</button>`).join('')}</div>`;
-  if(moreTab==='exp'){
-    const ex=[...D.expenses].sort((a,b)=>b.date.localeCompare(a.date));
-    html+=`<div class="card"><b>مصروف جديد</b><div class="mute">إيجار، إعلانات، تغليف، اشتراكات… تنخصم من صافي الأرباح</div>
-      <label>المسمى</label><input id="eN" list="eL"><datalist id="eL"><option>إعلانات</option><option>تغليف</option><option>إيجار</option><option>اشتراك متجر</option><option>بنزين/توصيل</option></datalist>
-      <div class="grid2"><div><label>المبلغ</label><input id="eA" inputmode="decimal"></div><div><label>التاريخ</label><input id="eD" type="date" value="${today()}"></div></div>
-      <button class="block" style="margin-top:12px" onclick="addExp()">إضافة</button></div>
-      <div class="card list">${ex.map(e=>`<div class="item"><div><b>${esc(e.name)}</b><div class="mute">${e.date}</div></div><div class="row"><b class="num" style="color:var(--red)">−${money(e.amount)}</b><button class="x sm" onclick="delExp('${e.id}')">✕</button></div></div>`).join('')||'<div class="empty">لا مصاريف</div>'}</div>`;
-  }
   if(moreTab==='set'){
     html+=`<div class="card"><label>العملة</label><input value="${esc(D.settings.cur)}" onchange="D.settings.cur=this.value;save()">
       <label>هامش الربح الافتراضي للمنتجات الجديدة %</label><input inputmode="decimal" value="${D.settings.defMargin}" onchange="D.settings.defMargin=n(this.value);save()"></div>
@@ -403,7 +416,7 @@ function vMore(){
       <input type="file" id="imp" accept=".json,application/json" class="hidden" onchange="importData(this)">
       <button class="block ghost" style="margin-top:8px" onclick="exportCSV()">تصدير المبيعات (Excel CSV)</button></div>
       <div class="card"><button class="danger block" onclick="ask('مسح كل البيانات نهائياً؟ لا يمكن التراجع',()=>{D.products=[];D.sales=[];D.expenses=[];save();render();toast('تم المسح')})">مسح كل البيانات</button></div>
-      <div class="mute" style="text-align:center;padding:8px">تجارتي · يعمل بدون إنترنت</div>`;
+      <div class="mute" style="text-align:center;padding:8px">تجارتي · الإصدار 3 · يعمل بدون إنترنت</div>`;
   }
   if(moreTab==='ideas'){
     const I=[
@@ -424,12 +437,12 @@ function vMore(){
   }
   $('view').innerHTML=html;
 }
-function addExp(){const a=n($('eA').value);if(!$('eN').value.trim()||a<=0)return toast('اكتب المسمى والمبلغ');D.expenses.push({id:uid(),name:$('eN').value.trim(),amount:a,date:$('eD').value||today()});save();vMore();toast('تمت الإضافة');}
-function delExp(id){ask('حذف المصروف؟',()=>{D.expenses=D.expenses.filter(e=>e.id!==id);save();vMore();});}
+function addExp(){const a=n($('eA').value);if(!$('eN').value.trim()||a<=0)return toast('اكتب المسمى والمبلغ');D.expenses.push({id:uid(),name:$('eN').value.trim(),amount:a,date:$('eD').value||today()});save();closeSheet();render();toast('تمت الإضافة');}
+function delExp(id){ask('حذف المصروف؟',()=>{D.expenses=D.expenses.filter(e=>e.id!==id);save();render();});}
 function download(name,text,type){const blob=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);}
 function exportData(){download('tijarati-'+today()+'.json',JSON.stringify(D,null,1),'application/json');}
-function exportCSV(){const rows=[['التاريخ','المنتج','العدد','سعر البيع','تكلفة الحبة','الإجمالي','الربح','الزبون']];D.sales.forEach(s=>{const p=D.products.find(x=>x.id===s.pid);rows.push([s.date,p?p.name:'',s.qty,r2(s.price),r2(s.unitCost),r2(s.qty*s.price),r2(s.qty*(s.price-s.unitCost)),s.customer||''])});download('sales-'+today()+'.csv','﻿'+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv');}
-function importData(inp){const f=inp.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const x=JSON.parse(rd.result);if(!x.products)throw 0;ask('استبدال البيانات الحالية بالنسخة؟',()=>{D=Object.assign({products:[],sales:[],expenses:[],settings:{cur:'ر.س',defMargin:30}},x);save();render();toast('تم الاسترجاع');});}catch(e){toast('الملف غير صالح')}};rd.readAsText(f);}
+function exportCSV(){const rows=[['التاريخ','المنتج','العدد','سعر البيع','تكلفة الحبة','الإجمالي','الربح','الزبون']];D.sales.forEach(s=>{const p=D.products.find(x=>x.id===s.pid);rows.push([s.date,p?p.name:'',s.qty,r3(s.price),r3(s.unitCost),r3(s.qty*s.price),r3(s.qty*(s.price-s.unitCost)),s.customer||''])});download('sales-'+today()+'.csv','﻿'+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv');}
+function importData(inp){const f=inp.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const x=JSON.parse(rd.result);if(!x.products)throw 0;ask('استبدال البيانات الحالية بالنسخة؟',()=>{D=Object.assign({products:[],sales:[],expenses:[],settings:{cur:'د.ك',defMargin:30}},x);save();render();toast('تم الاسترجاع');});}catch(e){toast('الملف غير صالح')}};rd.readAsText(f);}
 
 render();
 // عمل بدون إنترنت عند الرفع على استضافة (GitHub Pages)
