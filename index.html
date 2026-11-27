@@ -104,7 +104,7 @@ nav button.on{color:var(--pri)}
 
 <script>
 /* ========== البيانات ========== */
-const APP_VER=7;
+const APP_VER=8;
 const KEY='tijarati_v1';
 let D={products:[],sales:[],expenses:[],settings:{cur:'د.ك',defMargin:30}};
 try{const s=localStorage.getItem(KEY);if(s)D=Object.assign(D,JSON.parse(s));}catch(e){}
@@ -122,8 +122,14 @@ const $=id=>document.getElementById(id);
 
 /* ========== الحسابات ========== */
 // تكلفة دفعة شراء = سعر الشراء + التكاليف (إجمالية أو لكل حبة × العدد)
+const isKg=p=>p&&p.unit==='kg';
+const uW=p=>isKg(p)?'الكيلو':'الحبة';            // تكلفة الكيلو / الحبة
+const uL=p=>isKg(p)?'للكيلو':'للحبة';
+function qf(p,v){v=n(v);if(!isKg(p))return qtyf(v)+' حبة';const a=Math.abs(v);return a>0&&a<1?Math.round(v*1000).toLocaleString('en-US')+' غ':(Math.round(v*1000)/1000).toLocaleString('en-US')+' كغ';}
+function qf2(p,v){return isKg(p)&&n(v)>=1?qf(p,v)+' ('+Math.round(n(v)*1000).toLocaleString('en-US')+' غ)':qf(p,v);}
+const gram=v=>(Math.round(v/1000*100000)/100000).toLocaleString('en-US',{maximumFractionDigits:5})+' '+D.settings.cur+' · 100غ = '+money(v/10);
 function sellOf(uc,m,t){return t==='amt'?uc+n(m):uc*(1+n(m)/100);}
-function mLabel(m,t){return t==='amt'?money(n(m))+' للحبة':n(m)+'%';}
+function mLabel(m,t,p){return t==='amt'?money(n(m))+' '+uL(p):n(m)+'%';}
 function batchTotal(b){
   let t=n(b.price);
   (b.costs||[]).forEach(c=>{t+= c.type==='unit'? n(c.amount)*n(b.qty) : n(c.amount)});
@@ -196,12 +202,12 @@ function vProductsList(){
     const st=s.status==='out'?'<span class="pill p-out">نفد</span>':s.status==='low'?'<span class="pill p-low">منخفض</span>':'<span class="pill p-ok">متوفر</span>';
     const pct=s.bought?Math.min(100,s.sold/s.bought*100):0;
     return `<div class="card prod" onclick="productView('${p.id}')">
-      <div class="row between"><h3>${esc(p.name)}</h3>${st}</div>
+      <div class="row between"><h3>${esc(p.name)}${isKg(p)?' <span class="pill p-ok">بالكيلو</span>':''}</h3>${st}</div>
       <div class="grid2" style="margin-top:10px">
-        <div><div class="mute">تكلفة الحبة</div><b class="num">${money(s.unitCost)}</b></div>
-        <div><div class="mute">سعر البيع المقترح</div><b class="num" style="color:var(--pri)">${money(s.sellPrice)}</b></div>
-        <div><div class="mute">المخزون</div><b class="num">${qtyf(s.stock)}</b></div>
-        <div><div class="mute">المباع</div><b class="num">${qtyf(s.sold)}</b></div>
+        <div><div class="mute">تكلفة ${uW(p)}</div><b class="num">${money(s.unitCost)}</b>${isKg(p)?`<div class="mute">100غ = ${money(s.unitCost/10)}</div>`:''}</div>
+        <div><div class="mute">سعر بيع ${uW(p)}</div><b class="num" style="color:var(--pri)">${money(s.sellPrice)}</b>${isKg(p)?`<div class="mute">100غ = ${money(s.sellPrice/10)}</div>`:''}</div>
+        <div><div class="mute">المخزون</div><b class="num">${qf(p,s.stock)}</b></div>
+        <div><div class="mute">المباع</div><b class="num">${qf(p,s.sold)}</b></div>
       </div>
       <div class="bar"><i style="width:${pct}%"></i></div>
     </div>`}).join('')||'<div class="empty">لا نتائج</div>';
@@ -211,7 +217,7 @@ function costRowsHTML(costs){
   return costs.map((c,i)=>`<div class="cost-line" data-i="${i}">
     <input placeholder="المسمى" value="${esc(c.name)}" oninput="F.costs[${i}].name=this.value">
     <input inputmode="decimal" placeholder="المبلغ" value="${c.amount??''}" oninput="F.costs[${i}].amount=this.value;calcForm()">
-    <select onchange="F.costs[${i}].type=this.value;calcForm()"><option value="total" ${c.type!=='unit'?'selected':''}>للكل</option><option value="unit" ${c.type==='unit'?'selected':''}>للحبة</option></select>
+    <select onchange="F.costs[${i}].type=this.value;calcForm()"><option value="total" ${c.type!=='unit'?'selected':''}>للكل</option><option value="unit" ${c.type==='unit'?'selected':''}>${F.unit==='kg'?'للكيلو':'للحبة'}</option></select>
     <button class="x" onclick="F.costs.splice(${i},1);drawCosts();calcForm()">✕</button></div>`).join('');
 }
 let F=null;
@@ -220,65 +226,77 @@ function productForm(pid,mode){
   const p=pid?D.products.find(x=>x.id===pid):null;
   mode=mode||(p?'edit':'new');
   const b= mode==='edit'? p.batches[0] : null;
-  F={pid,mode,
+  F={pid,mode,unit:p?(p.unit||'pcs'):'pcs',qIn:'kg',
      name:p?p.name:'',qty:b?b.qty:'',price:b?b.price:'',
      costs:b?JSON.parse(JSON.stringify(b.costs||[])):[{name:'نقل للمخزن',amount:'',type:'total'},{name:'تحميل',amount:'',type:'total'}],
      priceType:'total',mtype:p?(p.mtype||'pct'):'amt',
      margin:p?p.margin:(D.settings.defAmt??1),minStock:p?p.minStock:'',targetStock:p?p.targetStock:''};
-  const isBatch=mode==='batch';
+  drawForm();
+}
+function tb(on,id,txt,js){return `<button class="sm ${on?'':'ghost'}" ${id?`id="${id}"`:''} onclick="${js}">${txt}</button>`;}
+function drawForm(){
+  const p=F.pid?D.products.find(x=>x.id===F.pid):null, mode=F.mode, isBatch=mode==='batch', kg=F.unit==='kg';
+  const sc=$('sheet').scrollTop;
   openSheet(`<h2>${mode==='new'?'منتج جديد':isBatch?'شراء دفعة جديدة: '+esc(p.name):'تعديل المنتج'}</h2>
-    ${isBatch?'':`<label>اسم السلعة</label><input id="fName" value="${esc(F.name)}" oninput="F.name=this.value">`}
+    ${isBatch?'':`<label>اسم السلعة</label><input id="fName" value="${esc(F.name)}" oninput="F.name=this.value">
+    <div class="tabs" style="margin:10px 0 0"><span class="mute" style="align-self:center">تنباع بـ:</span>
+      ${tb(!kg,'','الحبة (العدد)',"F.unit='pcs';drawForm()")}${tb(kg,'','الوزن (كيلو/غرام)',"F.unit='kg';drawForm()")}</div>`}
     <div class="grid2">
-      <div><label>العدد</label><input inputmode="decimal" id="fQty" value="${F.qty}" oninput="F.qty=this.value;calcForm()"></div>
+      <div><label>${kg?'الكمية':'العدد'}</label><input inputmode="decimal" id="fQty" value="${F.qty}" oninput="F.qty=this.value;calcForm()"></div>
       <div><label>سعر الشراء</label><input inputmode="decimal" id="fPrice" value="${F.price}" oninput="F.price=this.value;calcForm()"></div>
     </div>
+    ${kg?`<div class="tabs" style="margin:8px 0 0"><span class="mute" style="align-self:center">الكمية بـ:</span>
+      ${tb(F.qIn==='kg','qK','كيلو',"F.qIn='kg';drawForm()")}${tb(F.qIn==='g','qG','غرام',"F.qIn='g';drawForm()")}</div>`:''}
     <div class="tabs" style="margin:8px 0 0"><span class="mute" style="align-self:center">سعر الشراء:</span>
-      <button class="sm ${F.priceType==='total'?'':'ghost'}" id="ptT" onclick="F.priceType='total';ptDraw()">لكل الكمية</button>
-      <button class="sm ${F.priceType==='unit'?'':'ghost'}" id="ptU" onclick="F.priceType='unit';ptDraw()">للحبة الوحدة</button></div>
-    <label>التكاليف الإضافية (نقل، تحميل…) <span class="mute">«للكل» = مبلغ واحد يتوزع على الكمية · «للحبة» = يُضرب في العدد</span></label>
+      ${tb(F.priceType==='total','ptT','لكل الكمية',"F.priceType='total';ptDraw()")}${tb(F.priceType==='unit','ptU',kg?'للكيلو الواحد':'للحبة الوحدة',"F.priceType='unit';ptDraw()")}</div>
+    <label>التكاليف الإضافية (نقل، تحميل…) <span class="mute">«للكل» = مبلغ واحد يتوزع على الكمية · «${kg?'للكيلو':'للحبة'}» = يُضرب في ${kg?'عدد الكيلوات':'العدد'}</span></label>
     <div id="costRows"></div>
     <button class="ghost sm" onclick="F.costs.push({name:'',amount:'',type:'total'});drawCosts()">+ إضافة خانة تكلفة</button>
     ${isBatch?'':`<div class="grid2">
-      <div><label>هامش الربح</label><div class="row" style="gap:6px"><input inputmode="decimal" value="${F.margin}" oninput="F.margin=this.value;calcForm()"><select style="width:auto" onchange="F.mtype=this.value;calcForm()"><option value="amt" ${F.mtype==='amt'?'selected':''}>${esc(D.settings.cur)} للحبة</option><option value="pct" ${F.mtype==='pct'?'selected':''}>%</option></select></div></div>
-      <div><label>حد التنبيه (أقل مخزون)</label><input inputmode="decimal" value="${F.minStock}" oninput="F.minStock=this.value"></div>
+      <div><label>هامش الربح</label><div class="row" style="gap:6px"><input inputmode="decimal" value="${F.margin}" oninput="F.margin=this.value;calcForm()"><select style="width:auto" onchange="F.mtype=this.value;calcForm()"><option value="amt" ${F.mtype==='amt'?'selected':''}>${esc(D.settings.cur)} ${kg?'للكيلو':'للحبة'}</option><option value="pct" ${F.mtype==='pct'?'selected':''}>%</option></select></div></div>
+      <div><label>حد التنبيه (أقل مخزون${kg?' بالكيلو':''})</label><input inputmode="decimal" value="${F.minStock}" oninput="F.minStock=this.value"></div>
     </div>
-    <label>الكمية المستهدفة عند إعادة الشراء</label><input inputmode="decimal" placeholder="مثلاً 50" value="${F.targetStock}" oninput="F.targetStock=this.value">`}
+    <label>الكمية المستهدفة عند إعادة الشراء${kg?' (بالكيلو)':''}</label><input inputmode="decimal" placeholder="مثلاً 50" value="${F.targetStock}" oninput="F.targetStock=this.value">`}
     <div class="sum" id="fSum"></div>
     <div class="row" style="margin-top:14px"><button class="block" onclick="saveProduct()">حفظ</button><button class="ghost" onclick="closeSheet()">إلغاء</button></div>`);
+  $('sheet').scrollTop=sc;
   drawCosts();calcForm();
 }
+function qBase(){return F.unit==='kg'&&F.qIn==='g'?n(F.qty)/1000:n(F.qty);}
 function ptDraw(){$('ptT').className='sm'+(F.priceType==='total'?'':' ghost');$('ptU').className='sm'+(F.priceType==='unit'?'':' ghost');calcForm();}
-function totalPrice(){return F.priceType==='unit'?n(F.price)*n(F.qty):n(F.price);}
+function totalPrice(){return F.priceType==='unit'?n(F.price)*qBase():n(F.price);}
 function drawCosts(){$('costRows').innerHTML=costRowsHTML(F.costs);}
 function calcForm(){
-  const qty=n(F.qty),price=totalPrice();
+  const qty=qBase(),price=totalPrice(),pu={unit:F.unit},kg=F.unit==='kg';
   const b={qty,price,costs:F.costs};
   const tot=batchTotal(b), extra=tot-price;
   const unitBuy=qty?price/qty:0, unitCost=qty?tot/qty:0;
   let margin=n(F.margin),mt=F.mtype;
   if(F.mode==='batch'){const p=D.products.find(x=>x.id===F.pid);margin=n(p.margin);mt=p.mtype||'pct';}
-  const sell=sellOf(unitCost,margin,mt);
+  const sell=sellOf(unitCost,margin,mt), w=kg?'الكيلو':'الحبة';
+  const g=v=>kg?`<div class="kv" style="padding-top:0"><span class="mute">  ↳ للغرام</span><span class="mute">${gram(v)}</span></div>`:'';
   $('fSum').innerHTML=`
+    ${kg?`<div class="kv"><span>الكمية</span><b>${qf2(pu,qty)}</b></div>`:''}
     <div class="kv"><span>سعر الشراء لكل الكمية</span><b>${money(price)}</b></div>
-    <div class="kv"><span>قيمة الحبة (شراء فقط)</span><b>${money(unitBuy)}</b></div>
+    <div class="kv"><span>قيمة ${w} (شراء فقط)</span><b>${money(unitBuy)}</b></div>${g(unitBuy)}
     <div class="kv"><span>مجموع التكاليف الإضافية</span><b>${money(extra)}</b></div>
     <div class="kv"><span>إجمالي التكلفة</span><b>${money(tot)}</b></div>
-    <div class="kv"><span>تكلفة الحبة النهائية</span><b>${money(unitCost)}</b></div>
-    <div class="kv"><span>سعر البيع للحبة (هامش ${mLabel(margin,mt)})</span><b>${money(sell)}</b></div>
-    <div class="kv"><span>ربح الحبة</span><b>${money(sell-unitCost)}</b></div>
-    <div class="kv"><span>الربح المتوقع لـ ${qtyf(qty)} حبة</span><b>${money((sell-unitCost)*qty)}</b></div>`;
+    <div class="kv"><span>تكلفة ${w} النهائية</span><b>${money(unitCost)}</b></div>${g(unitCost)}
+    <div class="kv"><span>سعر بيع ${w} (هامش ${mLabel(margin,mt,pu)})</span><b>${money(sell)}</b></div>${g(sell)}
+    <div class="kv"><span>ربح ${w}</span><b>${money(sell-unitCost)}</b></div>
+    <div class="kv"><span>الربح المتوقع لـ ${qf(pu,qty)}</span><b>${money((sell-unitCost)*qty)}</b></div>`;
 }
 function saveProduct(){
   const costs=F.costs.filter(c=>c.name||n(c.amount)).map(c=>({name:c.name||'تكلفة',amount:n(c.amount),type:c.type||'total'}));
-  const batch={id:uid(),date:today(),qty:n(F.qty),price:totalPrice(),costs};
+  const batch={id:uid(),date:today(),qty:qBase(),price:totalPrice(),costs};
   if(F.mode!=='batch'&&!F.name.trim())return toast('اكتب اسم السلعة');
-  if(batch.qty<=0)return toast('اكتب العدد');
+  if(batch.qty<=0)return toast('اكتب الكمية');
   if(F.mode==='new'){
-    D.products.push({id:uid(),name:F.name.trim(),margin:n(F.margin),mtype:F.mtype,minStock:n(F.minStock),targetStock:n(F.targetStock),batches:[batch],created:today()});
+    D.products.push({id:uid(),name:F.name.trim(),margin:n(F.margin),mtype:F.mtype,unit:F.unit,minStock:n(F.minStock),targetStock:n(F.targetStock),batches:[batch],created:today()});
   }else{
     const p=D.products.find(x=>x.id===F.pid);
     if(F.mode==='batch'){p.batches.push(batch);}
-    else{p.name=F.name.trim();p.margin=n(F.margin);p.mtype=F.mtype;p.minStock=n(F.minStock);p.targetStock=n(F.targetStock);batch.id=p.batches[0].id;batch.date=p.batches[0].date;p.batches[0]=batch;}
+    else{p.name=F.name.trim();p.margin=n(F.margin);p.mtype=F.mtype;p.unit=F.unit;p.minStock=n(F.minStock);p.targetStock=n(F.targetStock);batch.id=p.batches[0].id;batch.date=p.batches[0].date;p.batches[0]=batch;}
   }
   save();closeSheet();render();toast('تم الحفظ');
 }
@@ -287,42 +305,45 @@ function productView(pid){
   const sales=D.sales.filter(x=>x.pid===pid).sort((a,b)=>b.date.localeCompare(a.date));
   openSheet(`<div class="row between"><h2>${esc(p.name)}</h2><button class="sm ghost" onclick="productForm('${pid}','edit')">تعديل</button></div>
     <div class="grid2" style="margin-top:8px">
-      <div class="stat"><div class="mute">المخزون</div><div class="v">${qtyf(s.stock)}</div></div>
-      <div class="stat"><div class="mute">المباع</div><div class="v">${qtyf(s.sold)}</div></div>
-      <div class="stat"><div class="mute">تكلفة الحبة</div><div class="v">${money(s.unitCost)}</div></div>
-      <div class="stat hl"><div class="mute">سعر البيع</div><div class="v">${money(s.sellPrice)}</div></div>
+      <div class="stat"><div class="mute">المخزون</div><div class="v">${qf(p,s.stock)}</div></div>
+      <div class="stat"><div class="mute">المباع</div><div class="v">${qf(p,s.sold)}</div></div>
+      <div class="stat"><div class="mute">تكلفة ${uW(p)}</div><div class="v">${money(s.unitCost)}</div>${isKg(p)?`<div class="mute">100غ = ${money(s.unitCost/10)}</div>`:''}</div>
+      <div class="stat hl"><div class="mute">سعر بيع ${uW(p)}</div><div class="v">${money(s.sellPrice)}</div>${isKg(p)?`<div class="mute">100غ = ${money(s.sellPrice/10)}</div>`:''}</div>
     </div>
     <div class="sum">
-      <div class="kv"><span>إجمالي المشترى</span><b>${qtyf(s.bought)} حبة</b></div>
+      <div class="kv"><span>إجمالي المشترى</span><b>${qf2(p,s.bought)}</b></div>
       <div class="kv"><span>إجمالي ما صرفته</span><b>${money(s.totalCost)}</b></div>
       <div class="kv"><span>المبيعات</span><b>${money(s.revenue)}</b></div>
       <div class="kv"><span>صافي الربح المحقق</span><b>${money(s.profit)}</b></div>
       <div class="kv"><span>الربح المتوقع للمخزون الباقي</span><b>${money(s.expectedProfit)}</b></div>
-      <div class="kv"><span>هامش الربح</span><b>${mLabel(p.margin,p.mtype||'pct')}</b></div>
+      <div class="kv"><span>هامش الربح</span><b>${mLabel(p.margin,p.mtype||'pct',p)}</b></div>
     </div>
     <div class="row" style="margin-top:12px">
       <button class="block" onclick="closeSheet();saleForm('${pid}')">بيع</button>
       <button class="block ghost" onclick="productForm('${pid}','batch')">شراء دفعة</button>
     </div>
     <h3 style="margin:18px 0 4px">دفعات الشراء</h3>
-    <div class="list">${p.batches.map((b,i)=>`<div class="item"><div><b>${qtyf(b.qty)} حبة</b><div class="mute">${b.date} · ${(b.costs||[]).map(c=>esc(c.name)+': '+qtyf(c.amount)+(c.type==='unit'?'/حبة':'')).join('، ')||'بدون تكاليف'}</div></div><div style="text-align:left"><b class="num">${money(batchTotal(b))}</b><div class="mute">${money(b.qty?batchTotal(b)/b.qty:0)}/حبة</div>${i>0?`<button class="x sm" style="margin-top:4px" onclick="delBatch('${pid}','${b.id}')">حذف</button>`:''}</div></div>`).join('')}</div>
+    <div class="list">${p.batches.map((b,i)=>`<div class="item"><div><b>${qf2(p,b.qty)}</b><div class="mute">${b.date} · ${(b.costs||[]).map(c=>esc(c.name)+': '+qtyf(c.amount)+(c.type==='unit'?(isKg(p)?'/كيلو':'/حبة'):'')).join('، ')||'بدون تكاليف'}</div></div><div style="text-align:left"><b class="num">${money(batchTotal(b))}</b><div class="mute">${money(b.qty?batchTotal(b)/b.qty:0)}/${isKg(p)?'كيلو':'حبة'}</div>${i>0?`<button class="x sm" style="margin-top:4px" onclick="delBatch('${pid}','${b.id}')">حذف</button>`:''}</div></div>`).join('')}</div>
     <h3 style="margin:18px 0 4px">آخر المبيعات</h3>
-    <div class="list">${sales.slice(0,15).map(x=>`<div class="item"><div><b>${qtyf(x.qty)} × ${money(x.price)}</b><div class="mute">${x.date}${x.customer?' · '+esc(x.customer):''}</div></div><b class="num" style="color:var(--grn)">+${money(x.qty*(x.price-x.unitCost))}</b></div>`).join('')||'<div class="mute">لا يوجد</div>'}</div>
+    <div class="list">${sales.slice(0,15).map(x=>`<div class="item"><div><b>${qf(p,x.qty)} × ${money(x.price)}</b><div class="mute">${x.date}${x.customer?' · '+esc(x.customer):''}</div></div><b class="num" style="color:var(--grn)">+${money(x.qty*(x.price-x.unitCost))}</b></div>`).join('')||'<div class="mute">لا يوجد</div>'}</div>
     <button class="danger block" style="margin-top:18px" onclick="delProduct('${pid}')">حذف المنتج</button>`);
 }
 function delBatch(pid,bid){ask('حذف هذه الدفعة؟',()=>{const p=D.products.find(x=>x.id===pid);p.batches=p.batches.filter(b=>b.id!==bid);save();productView(pid);render();});}
 function delProduct(pid){ask('حذف المنتج وكل مبيعاته؟',()=>{D.products=D.products.filter(p=>p.id!==pid);D.sales=D.sales.filter(s=>s.pid!==pid);save();closeSheet();render();});}
 
 /* ---- المبيعات ---- */
+let sIn='kg';
 function saleForm(pid){
   if(!D.products.length)return toast('أضف منتج أولاً');
   pid=pid||D.products[0].id;
   openSheet(`<h2>تسجيل بيع</h2>
-    <label>المنتج</label><select id="sP" onchange="fillSale()">${D.products.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(p.name)} (متوفر ${qtyf(pStats(p).stock)})</option>`).join('')}</select>
+    <label>المنتج</label><select id="sP" onchange="fillSale()">${D.products.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(p.name)} (متوفر ${qf(p,pStats(p).stock)})</option>`).join('')}</select>
     <div class="grid2">
-      <div><label>العدد</label><input id="sQ" inputmode="decimal" value="1" oninput="calcSale()"></div>
-      <div><label>سعر بيع الحبة</label><input id="sPr" inputmode="decimal" oninput="calcSale()"></div>
+      <div><label id="sQL">العدد</label><input id="sQ" inputmode="decimal" value="1" oninput="calcSale()"></div>
+      <div><label id="sPL">سعر بيع الحبة</label><input id="sPr" inputmode="decimal" oninput="calcSale()"></div>
     </div>
+    <div class="tabs hidden" id="sInT" style="margin:8px 0 0"><span class="mute" style="align-self:center">الكمية بـ:</span>
+      <button class="sm" id="sK" onclick="sIn='kg';calcSale()">كيلو</button><button class="sm ghost" id="sG" onclick="sIn='g';calcSale()">غرام</button></div>
     <div class="grid2">
       <div><label>التاريخ</label><input id="sD" type="date" value="${today()}"></div>
       <div><label>اسم الزبون (اختياري)</label><input id="sC"></div>
@@ -331,23 +352,27 @@ function saleForm(pid){
     <div class="row" style="margin-top:14px"><button class="block" onclick="saveSale()">تسجيل</button><button class="ghost" onclick="closeSheet()">إلغاء</button></div>`);
   fillSale();
 }
-function fillSale(){const p=D.products.find(x=>x.id===$('sP').value);$('sPr').value=r3(pStats(p).sellPrice);calcSale();}
-function calcSale(){const p=D.products.find(x=>x.id===$('sP').value),s=pStats(p);const qn=n($('sQ').value),pr=n($('sPr').value);
-  $('sSum').innerHTML=`<div class="kv"><span>الإجمالي</span><b>${money(qn*pr)}</b></div><div class="kv"><span>التكلفة</span><b>${money(qn*s.unitCost)}</b></div><div class="kv"><span>الربح</span><b style="color:${qn*(pr-s.unitCost)<0?'var(--red)':''}">${money(qn*(pr-s.unitCost))}</b></div>${qn>s.stock?'<div class="mute" style="color:var(--red)">⚠️ العدد أكبر من المخزون المتوفر ('+qtyf(s.stock)+')</div>':''}`;}
+function curP(){return D.products.find(x=>x.id===$('sP').value);}
+function fillSale(){const p=curP(),kg=isKg(p);sIn='kg';
+  $('sPr').value=r3(pStats(p).sellPrice);$('sQL').textContent=kg?'الكمية':'العدد';$('sPL').textContent=kg?'سعر بيع الكيلو':'سعر بيع الحبة';
+  $('sInT').classList.toggle('hidden',!kg);calcSale();}
+function sQty(){const p=curP();return isKg(p)&&sIn==='g'?n($('sQ').value)/1000:n($('sQ').value);}
+function calcSale(){const p=curP(),s=pStats(p),kg=isKg(p);const qn=sQty(),pr=n($('sPr').value);
+  if(kg){$('sK').className='sm'+(sIn==='kg'?'':' ghost');$('sG').className='sm'+(sIn==='g'?'':' ghost');}
+  $('sSum').innerHTML=`${kg?`<div class="kv"><span>الكمية</span><b>${qf2(p,qn)}</b></div><div class="kv"><span>سعر الغرام</span><b>${gram(pr)}</b></div>`:''}<div class="kv"><span>الإجمالي</span><b>${money(qn*pr)}</b></div><div class="kv"><span>التكلفة</span><b>${money(qn*s.unitCost)}</b></div><div class="kv"><span>الربح</span><b style="color:${qn*(pr-s.unitCost)<0?'var(--red)':''}">${money(qn*(pr-s.unitCost))}</b></div>${qn>s.stock?'<div class="mute" style="color:var(--red)">⚠️ الكمية أكبر من المتوفر ('+qf(p,s.stock)+')</div>':''}`;}
 function saveSale(){
-  const p=D.products.find(x=>x.id===$('sP').value),s=pStats(p);const qn=n($('sQ').value);
-  if(qn<=0)return toast('اكتب العدد');
-  const doIt=()=>{D.sales.push(Object.assign({id:uid()},sale));
-  save();closeSheet();render();toast('تم تسجيل البيع');};
+  const p=curP(),s=pStats(p);const qn=sQty();
+  if(qn<=0)return toast('اكتب الكمية');
   const sale={pid:p.id,qty:qn,price:n($('sPr').value),unitCost:s.unitCost,date:$('sD').value||today(),customer:$('sC').value.trim()};
-  if(qn>s.stock)ask('العدد أكبر من المخزون المتوفر ('+qtyf(s.stock)+')، تكمل؟',doIt);else doIt();
+  const doIt=()=>{D.sales.push(Object.assign({id:uid()},sale));save();closeSheet();render();toast('تم تسجيل البيع');};
+  if(qn>s.stock)ask('الكمية أكبر من المتوفر ('+qf(p,s.stock)+')، تكمل؟',doIt);else doIt();
 }
 function vSales(){
   const ss=[...D.sales].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
   if(!ss.length){$('view').innerHTML=`<div class="card empty">ما فيه مبيعات بعد<br><br><button onclick="saleForm()">سجّل أول بيع</button></div>`;return;}
   const groups={};ss.forEach(s=>(groups[s.date]=groups[s.date]||[]).push(s));
   $('view').innerHTML=Object.keys(groups).map(d=>{const g=groups[d];const tot=g.reduce((a,s)=>a+s.qty*s.price,0),pr=g.reduce((a,s)=>a+s.qty*(s.price-s.unitCost),0);
-    return `<div class="card"><div class="row between"><b>${d}</b><span class="mute">${money(tot)} · ربح ${money(pr)}</span></div><div class="list">${g.map(s=>{const p=D.products.find(x=>x.id===s.pid);return `<div class="item"><div><b>${esc(p?p.name:'محذوف')}</b><div class="mute">${qtyf(s.qty)} × ${money(s.price)}${s.customer?' · '+esc(s.customer):''}</div></div><div class="row"><b class="num" style="color:var(--grn)">+${money(s.qty*(s.price-s.unitCost))}</b><button class="x sm" onclick="delSale('${s.id}')">✕</button></div></div>`}).join('')}</div></div>`}).join('');
+    return `<div class="card"><div class="row between"><b>${d}</b><span class="mute">${money(tot)} · ربح ${money(pr)}</span></div><div class="list">${g.map(s=>{const p=D.products.find(x=>x.id===s.pid);return `<div class="item"><div><b>${esc(p?p.name:'محذوف')}</b><div class="mute">${qf(p,s.qty)} × ${money(s.price)}${isKg(p)?'/كغ':''}${s.customer?' · '+esc(s.customer):''}</div></div><div class="row"><b class="num" style="color:var(--grn)">+${money(s.qty*(s.price-s.unitCost))}</b><button class="x sm" onclick="delSale('${s.id}')">✕</button></div></div>`}).join('')}</div></div>`}).join('');
 }
 function delSale(id){ask('حذف عملية البيع؟ (ترجع الكمية للمخزون)',()=>{D.sales=D.sales.filter(s=>s.id!==id);save();render();});}
 
@@ -379,11 +404,11 @@ function vFinance(){
     <div class="stat"><div class="mute">قيمة المبيعات</div><div class="v">${money(T.revenue)}</div></div>
     <div class="stat"><div class="mute">الأرباح من المبيعات</div><div class="v">${money(T.gross)}</div></div>
     <div class="stat"><div class="mute">المصاريف العامة</div><div class="v" style="color:var(--red)">${money(T.expenses)}</div></div>
-    <div class="stat"><div class="mute">نسبة الربح · حبات مباعة</div><div class="v">${r2(margin)}% · ${qtyf(T.soldUnits)}</div></div>
+    <div class="stat"><div class="mute">نسبة الربح · عمليات البيع</div><div class="v">${r2(margin)}% · ${T.salesCount}</div></div>
   </div>
   <div class="stat hl" style="margin-top:10px"><div class="mute">صافي الأرباح (بعد المصاريف)</div><div class="v" style="font-size:30px">${money(T.net)}</div></div>
   <h3 style="margin:18px 4px 8px">الأرباح حسب المنتج</h3>
-  <div class="card list">${rows.map(r=>`<div class="item" style="display:block"><div class="row between"><b>${esc(r.p.name)}</b><span class="num">${money(r.profit)}</span></div><div class="mute">مباع ${qtyf(r.sold)} · مبيعات ${money(r.rev)}</div><div class="bar"><i style="width:${Math.abs(r.profit)/maxP*100}%;${r.profit<0?'background:var(--red)':''}"></i></div></div>`).join('')||'<div class="empty">لا بيانات</div>'}</div>
+  <div class="card list">${rows.map(r=>`<div class="item" style="display:block"><div class="row between"><b>${esc(r.p.name)}</b><span class="num">${money(r.profit)}</span></div><div class="mute">مباع ${qf(r.p,r.sold)} · مبيعات ${money(r.rev)}</div><div class="bar"><i style="width:${Math.abs(r.profit)/maxP*100}%;${r.profit<0?'background:var(--red)':''}"></i></div></div>`).join('')||'<div class="empty">لا بيانات</div>'}</div>
   <div class="row between" style="margin:18px 4px 8px"><h3 style="margin:0">المصاريف العامة</h3><button class="sm ghost" onclick="expForm()">+ مصروف</button></div>
   <div class="card list">${ex.map(e=>`<div class="item"><div><b>${esc(e.name)}</b><div class="mute">${e.date}</div></div><div class="row"><b class="num" style="color:var(--red)">−${money(e.amount)}</b><button class="x sm" onclick="delExp('${e.id}')">✕</button></div></div>`).join('')||'<div class="empty">لا مصاريف (إعلانات، تغليف، إيجار…)</div>'}</div>`;
 }
@@ -401,15 +426,15 @@ function vStore(){
   const tot=need.reduce((a,r)=>a+r.s.needCost,0);
   const units=rows.reduce((a,r)=>a+r.s.stock,0),val=rows.reduce((a,r)=>a+r.s.stockValue,0),sold=rows.reduce((a,r)=>a+r.s.sold,0);
   $('view').innerHTML=`<div class="grid2">
-    <div class="stat"><div class="mute">حبات بالمخزن</div><div class="v">${qtyf(units)}</div></div>
-    <div class="stat"><div class="mute">حبات مباعة</div><div class="v">${qtyf(sold)}</div></div>
+    <div class="stat"><div class="mute">أصناف متوفرة</div><div class="v">${rows.filter(r=>r.s.stock>0).length} / ${rows.length}</div></div>
+    <div class="stat"><div class="mute">عمليات البيع</div><div class="v">${D.sales.length}</div></div>
     <div class="stat"><div class="mute">قيمة المخزن</div><div class="v">${money(val)}</div></div>
     <div class="stat" style="background:var(--amb2);border-color:var(--amb2)"><div class="mute">تحتاج شراء بـ</div><div class="v" style="color:var(--amb)">${money(tot)}</div></div>
   </div>
   <div class="card list" style="margin-top:12px">${rows.map(({p,s})=>{const st=s.status==='out'?'<span class="pill p-out">نفد</span>':s.status==='low'?'<span class="pill p-low">منخفض</span>':'<span class="pill p-ok">متوفر</span>';
     return `<div class="item"><div style="flex:1"><div class="row" style="gap:6px"><b>${esc(p.name)}</b> ${st}</div>
-      <div class="mute">المتوفر <b>${qtyf(s.stock)}</b> · المباع ${qtyf(s.sold)} · القيمة ${money(s.stockValue)}</div>
-      ${s.need?`<div class="mute" style="color:var(--amb)">اشترِ ${qtyf(s.need)} حبة ≈ ${money(s.needCost)}</div>`:''}
+      <div class="mute">المتوفر <b>${qf(p,s.stock)}</b> · المباع ${qf(p,s.sold)} · القيمة ${money(s.stockValue)}</div>
+      ${s.need?`<div class="mute" style="color:var(--amb)">اشترِ ${qf(p,s.need)} ≈ ${money(s.needCost)}</div>`:''}
       ${!s.min&&!s.target?'<div class="mute">حدد حد التنبيه من تعديل المنتج</div>':''}</div>
       <button class="sm ghost" onclick="productForm('${p.id}','batch')">شراء</button></div>`}).join('')||'<div class="empty">أضف منتجات من المشتريات</div>'}</div>
   <div class="mute" style="padding:4px 6px">يطلع "اشترِ" إذا وصل المخزون لحد التنبيه أو أقل، والكمية = المستهدف − المتوفر.</div>`;
