@@ -10,7 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="تجارتي">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=5">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=7">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=7">
 <link rel="icon" type="image/png" href="icon-192.png">
 <title>تجارتي</title>
 <style>
@@ -103,7 +104,7 @@ nav button.on{color:var(--pri)}
 
 <script>
 /* ========== البيانات ========== */
-const APP_VER=6;
+const APP_VER=7;
 const KEY='tijarati_v1';
 let D={products:[],sales:[],expenses:[],settings:{cur:'د.ك',defMargin:30}};
 try{const s=localStorage.getItem(KEY);if(s)D=Object.assign(D,JSON.parse(s));}catch(e){}
@@ -422,8 +423,15 @@ function vMore(){
   if(moreTab==='set'){
     html+=`<div class="card"><label>العملة</label><input value="${esc(D.settings.cur)}" onchange="D.settings.cur=this.value;save()">
       <label>هامش الربح الافتراضي للمنتجات الجديدة (${esc(D.settings.cur)} للحبة)</label><input inputmode="decimal" value="${D.settings.defAmt??1}" onchange="D.settings.defAmt=n(this.value);save()"></div>
-      <div class="card"><b>تحديث البرنامج</b><div class="mute">الإصدار الحالي: ${APP_VER}. يحتاج إنترنت. بياناتك ما تتأثر بالتحديث.</div>
-      <button class="block" style="margin-top:12px" onclick="checkUpdate(true)">تحقق من التحديث وحدّث</button></div>
+      <div class="card"><b>الإصدار والتحديث</b>
+        <div class="kv"><span>الإصدار على جهازك</span><b>${APP_VER}</b></div>
+        <div class="kv"><span>الإصدار على الموقع</span><b id="srvVer">—</b></div>
+        <div class="mute" id="verMsg">اضغط «تحقق» لمعرفة آخر إصدار (يحتاج إنترنت). بياناتك ما تتأثر بالتحديث.</div>
+        <div class="row" style="margin-top:12px"><button class="block" onclick="verCheck()">تحقق من الإصدار</button><button class="block ghost" onclick="doUpdate()">حدّث الآن</button></div></div>
+      <div class="card"><b>أيقونة التطبيق</b>
+        <div class="row" style="margin-top:10px;gap:14px"><img id="icoPrev" src="apple-touch-icon.png?v=${APP_VER}" alt="" style="width:64px;height:64px;border-radius:15px;background:var(--line)" onload="$('icoMsg').textContent='✓ الصورة مرفوعة وجاهزة'" onerror="this.style.display='none';$('icoMsg').textContent='✗ الصورة غير موجودة على الموقع، ارفع ملف apple-touch-icon.png'">
+        <div class="mute" id="icoMsg">جاري الفحص…</div></div>
+        <div class="mute" style="margin-top:10px">لتغيير صورة التطبيق في الشاشة الرئيسية: احذف الأيقونة القديمة (ضغطة مطولة ← إزالة التطبيق ← حذف من الشاشة الرئيسية)، ثم افتح الموقع في سفاري ← زر المشاركة ← إضافة إلى الشاشة الرئيسية. الآيفون ما يغيّر صورة أيقونة موجودة.</div></div>
       <div class="card"><b>النسخ الاحتياطي</b><div class="mute">البيانات محفوظة داخل الجوال فقط. إذا مسحت بيانات سفاري تضيع، فخذ نسخة كل فترة واحفظها في الملفات أو أرسلها لنفسك.</div>
       <button class="block" style="margin-top:12px" onclick="exportData()">تصدير نسخة احتياطية</button>
       <button class="block ghost" style="margin-top:8px" onclick="$('imp').click()">استرجاع من نسخة</button>
@@ -465,6 +473,15 @@ async function doUpdate(){
   try{if('serviceWorker' in navigator){const rs=await navigator.serviceWorker.getRegistrations();for(const r of rs)await r.unregister();}}catch(e){}
   try{if(window.caches){const ks=await caches.keys();for(const k of ks)await caches.delete(k);}}catch(e){}
   location.replace(location.pathname+'?v='+Date.now());
+}
+async function srvVersion(){const r=await fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/APP_VER=(\d+)/);return m?+m[1]:0;}
+async function verCheck(){
+  if(!location.protocol.startsWith('http'))return toast('افتح البرنامج من رابط الموقع');
+  if(!navigator.onLine)return toast('تحتاج اتصال بالإنترنت');
+  $('verMsg').textContent='جاري التحقق…';
+  try{const v=await srvVersion();$('srvVer').textContent=v||'?';
+    $('verMsg').textContent= v>APP_VER?'يوجد إصدار أحدث، اضغط «حدّث الآن».': v===APP_VER?'✓ أنت على آخر إصدار.':'الموقع فيه إصدار أقدم: تأكد إنك رفعت ملف index.html الجديد.';
+  }catch(e){$('verMsg').textContent='تعذر التحقق، جرّب مرة ثانية.';}
 }
 async function checkUpdate(manual){
   if(!navigator.onLine){if(manual)toast('تحتاج اتصال بالإنترنت');return;}
