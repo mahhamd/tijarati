@@ -104,7 +104,7 @@ nav button.on{color:var(--pri)}
 
 <script>
 /* ========== البيانات ========== */
-const APP_VER=8;
+const APP_VER=9;
 const KEY='tijarati_v1';
 let D={products:[],sales:[],expenses:[],settings:{cur:'د.ك',defMargin:30}};
 try{const s=localStorage.getItem(KEY);if(s)D=Object.assign(D,JSON.parse(s));}catch(e){}
@@ -123,16 +123,19 @@ const $=id=>document.getElementById(id);
 /* ========== الحسابات ========== */
 // تكلفة دفعة شراء = سعر الشراء + التكاليف (إجمالية أو لكل حبة × العدد)
 const isKg=p=>p&&p.unit==='kg';
-const uW=p=>isKg(p)?'الكيلو':'الحبة';            // تكلفة الكيلو / الحبة
-const uL=p=>isKg(p)?'للكيلو':'للحبة';
-function qf(p,v){v=n(v);if(!isKg(p))return qtyf(v)+' حبة';const a=Math.abs(v);return a>0&&a<1?Math.round(v*1000).toLocaleString('en-US')+' غ':(Math.round(v*1000)/1000).toLocaleString('en-US')+' كغ';}
+const isPack=p=>p&&p.unit==='pack';
+const pn=p=>(p&&p.packName)||'علبة';
+const uW=p=>isPack(p)?'ال'+pn(p):isKg(p)?'الكيلو':'الحبة';
+const uL=p=>isPack(p)?'لل'+pn(p):isKg(p)?'للكيلو':'للحبة';
+function qf(p,v){v=n(v);if(isPack(p))return qtyf(v)+' '+pn(p);if(!isKg(p))return qtyf(v)+' حبة';const a=Math.abs(v);return a>0&&a<1?Math.round(v*1000).toLocaleString('en-US')+' غ':(Math.round(v*1000)/1000).toLocaleString('en-US')+' كغ';}
 function qf2(p,v){return isKg(p)&&n(v)>=1?qf(p,v)+' ('+Math.round(n(v)*1000).toLocaleString('en-US')+' غ)':qf(p,v);}
 const gram=v=>(Math.round(v/1000*100000)/100000).toLocaleString('en-US',{maximumFractionDigits:5})+' '+D.settings.cur+' · 100غ = '+money(v/10);
 function sellOf(uc,m,t){return t==='amt'?uc+n(m):uc*(1+n(m)/100);}
 function mLabel(m,t,p){return t==='amt'?money(n(m))+' '+uL(p):n(m)+'%';}
 function batchTotal(b){
   let t=n(b.price);
-  (b.costs||[]).forEach(c=>{t+= c.type==='unit'? n(c.amount)*n(b.qty) : n(c.amount)});
+  const rq=b.raw?n(b.raw.qty):n(b.qty);
+  (b.costs||[]).forEach(c=>{t+= c.type==='unit'? n(c.amount)*rq : n(c.amount)});
   return t;
 }
 function pStats(p){
@@ -202,7 +205,7 @@ function vProductsList(){
     const st=s.status==='out'?'<span class="pill p-out">نفد</span>':s.status==='low'?'<span class="pill p-low">منخفض</span>':'<span class="pill p-ok">متوفر</span>';
     const pct=s.bought?Math.min(100,s.sold/s.bought*100):0;
     return `<div class="card prod" onclick="productView('${p.id}')">
-      <div class="row between"><h3>${esc(p.name)}${isKg(p)?' <span class="pill p-ok">بالكيلو</span>':''}</h3>${st}</div>
+      <div class="row between"><h3>${esc(p.name)}${isKg(p)?' <span class="pill p-ok">بالكيلو</span>':''}${isPack(p)?' <span class="pill p-ok">'+esc(pn(p))+'</span>':''}</h3>${st}</div>
       <div class="grid2" style="margin-top:10px">
         <div><div class="mute">تكلفة ${uW(p)}</div><b class="num">${money(s.unitCost)}</b>${isKg(p)?`<div class="mute">100غ = ${money(s.unitCost/10)}</div>`:''}</div>
         <div><div class="mute">سعر بيع ${uW(p)}</div><b class="num" style="color:var(--pri)">${money(s.sellPrice)}</b>${isKg(p)?`<div class="mute">100غ = ${money(s.sellPrice/10)}</div>`:''}</div>
@@ -226,9 +229,12 @@ function productForm(pid,mode){
   const p=pid?D.products.find(x=>x.id===pid):null;
   mode=mode||(p?'edit':'new');
   const b= mode==='edit'? p.batches[0] : null;
-  F={pid,mode,unit:p?(p.unit||'pcs'):'pcs',qIn:'kg',
-     name:p?p.name:'',qty:b?b.qty:'',price:b?b.price:'',
-     costs:b?JSON.parse(JSON.stringify(b.costs||[])):[{name:'نقل للمخزن',amount:'',type:'total'},{name:'تحميل',amount:'',type:'total'}],
+  const packed=isPack(p), bc=b?JSON.parse(JSON.stringify(b.costs||[])):null;
+  const pc=bc?bc.find(c=>c.pack):null;
+  F={pid,mode,unit:p?(packed?(p.cunit||'pcs'):(p.unit||'pcs')):'pcs',qIn:'kg',
+     name:p?p.name:'',qty:b?(b.raw?b.raw.qty:b.qty):'',price:b?b.price:'',
+     costs:bc?bc.filter(c=>!c.pack):[{name:'نقل للمخزن',amount:'',type:'total'},{name:'تحميل',amount:'',type:'total'}],
+     pack:{on:packed,name:p?pn(p):'علبة',count:b&&packed?b.qty:'',price:pc?pc.amount:'',ptype:'total'},
      priceType:'total',mtype:p?(p.mtype||'pct'):'amt',
      margin:p?p.margin:(D.settings.defAmt??1),minStock:p?p.minStock:'',targetStock:p?p.targetStock:''};
   drawForm();
@@ -252,16 +258,30 @@ function drawForm(){
     <label>التكاليف الإضافية (نقل، تحميل…) <span class="mute">«للكل» = مبلغ واحد يتوزع على الكمية · «${kg?'للكيلو':'للحبة'}» = يُضرب في ${kg?'عدد الكيلوات':'العدد'}</span></label>
     <div id="costRows"></div>
     <button class="ghost sm" onclick="F.costs.push({name:'',amount:'',type:'total'});drawCosts()">+ إضافة خانة تكلفة</button>
-    ${isBatch?'':`<div class="grid2">
-      <div><label>هامش الربح</label><div class="row" style="gap:6px"><input inputmode="decimal" value="${F.margin}" oninput="F.margin=this.value;calcForm()"><select style="width:auto" onchange="F.mtype=this.value;calcForm()"><option value="amt" ${F.mtype==='amt'?'selected':''}>${esc(D.settings.cur)} ${kg?'للكيلو':'للحبة'}</option><option value="pct" ${F.mtype==='pct'?'selected':''}>%</option></select></div></div>
-      <div><label>حد التنبيه (أقل مخزون${kg?' بالكيلو':''})</label><input inputmode="decimal" value="${F.minStock}" oninput="F.minStock=this.value"></div>
+    <div class="card" style="margin:14px 0 0;background:var(--bg)">
+      <b>التعبئة في عبوات (علب، أكياس…)</b>
+      ${isBatch&&F.pack.on?'':`<div class="tabs" style="margin:8px 0 0">${tb(!F.pack.on,'','بدون تعبئة',"F.pack.on=false;drawForm()")}${tb(F.pack.on,'','أعبّيها في عبوات',"F.pack.on=true;drawForm()")}</div>`}
+      ${F.pack.on?`<div class="grid2">
+        <div><label>اسم العبوة</label><input value="${esc(F.pack.name)}" ${isBatch?'disabled':''} oninput="F.pack.name=this.value;calcForm()" placeholder="علبة"></div>
+        <div><label>عدد العبوات</label><input inputmode="decimal" value="${F.pack.count}" oninput="F.pack.count=this.value;calcForm()"></div>
+      </div>
+      <label>سعر العبوات</label><input inputmode="decimal" value="${F.pack.price}" oninput="F.pack.price=this.value;calcForm()">
+      <div class="tabs" style="margin:8px 0 0">${tb(F.pack.ptype==='total','pkT','لكل العبوات',"F.pack.ptype='total';pkDraw()")}${tb(F.pack.ptype==='unit','pkU','للعبوة الوحدة',"F.pack.ptype='unit';pkDraw()")}</div>
+      <div class="mute" style="margin-top:6px">البرنامج يقسم الكمية على العبوات ويحسب كم تحط في كل وحدة وتكلفتها، وهامش الربح يصير للعبوة.</div>`:''}
     </div>
-    <label>الكمية المستهدفة عند إعادة الشراء${kg?' (بالكيلو)':''}</label><input inputmode="decimal" placeholder="مثلاً 50" value="${F.targetStock}" oninput="F.targetStock=this.value">`}
+    ${isBatch?'':`<div class="grid2">
+      <div><label>هامش الربح</label><div class="row" style="gap:6px"><input inputmode="decimal" value="${F.margin}" oninput="F.margin=this.value;calcForm()"><select style="width:auto" onchange="F.mtype=this.value;calcForm()"><option value="amt" ${F.mtype==='amt'?'selected':''}>${esc(D.settings.cur)} ${F.pack.on?'للعبوة':kg?'للكيلو':'للحبة'}</option><option value="pct" ${F.mtype==='pct'?'selected':''}>%</option></select></div></div>
+      <div><label>حد التنبيه (أقل مخزون${F.pack.on?' بالعبوات':kg?' بالكيلو':''})</label><input inputmode="decimal" value="${F.minStock}" oninput="F.minStock=this.value"></div>
+    </div>
+    <label>الكمية المستهدفة عند إعادة الشراء${F.pack.on?' (بالعبوات)':kg?' (بالكيلو)':''}</label><input inputmode="decimal" placeholder="مثلاً 50" value="${F.targetStock}" oninput="F.targetStock=this.value">`}
     <div class="sum" id="fSum"></div>
     <div class="row" style="margin-top:14px"><button class="block" onclick="saveProduct()">حفظ</button><button class="ghost" onclick="closeSheet()">إلغاء</button></div>`);
   $('sheet').scrollTop=sc;
   drawCosts();calcForm();
 }
+function pkDraw(){$('pkT').className='sm'+(F.pack.ptype==='total'?'':' ghost');$('pkU').className='sm'+(F.pack.ptype==='unit'?'':' ghost');calcForm();}
+const pkOn=()=>F.pack.on&&n(F.pack.count)>0;
+function pkCost(){return F.pack.ptype==='unit'?n(F.pack.price)*n(F.pack.count):n(F.pack.price);}
 function qBase(){return F.unit==='kg'&&F.qIn==='g'?n(F.qty)/1000:n(F.qty);}
 function ptDraw(){$('ptT').className='sm'+(F.priceType==='total'?'':' ghost');$('ptU').className='sm'+(F.priceType==='unit'?'':' ghost');calcForm();}
 function totalPrice(){return F.priceType==='unit'?n(F.price)*qBase():n(F.price);}
@@ -273,6 +293,24 @@ function calcForm(){
   const unitBuy=qty?price/qty:0, unitCost=qty?tot/qty:0;
   let margin=n(F.margin),mt=F.mtype;
   if(F.mode==='batch'){const p=D.products.find(x=>x.id===F.pid);margin=n(p.margin);mt=p.mtype||'pct';}
+  if(pkOn()){
+    const cnt=n(F.pack.count),pc=pkCost(),all=tot+pc,boxCost=all/cnt,per=qty/cnt,nm=F.pack.name||'علبة';
+    const bs=sellOf(boxCost,margin,mt);
+    const inside=kg?(per<1?Math.round(per*1000).toLocaleString('en-US')+' غرام':r3(per)+' كيلو ('+Math.round(per*1000).toLocaleString('en-US')+' غ)'):qtyf(per)+' حبة';
+    $('fSum').innerHTML=`
+      <div class="kv"><span>الكمية الأصلية</span><b>${qf2(pu,qty)}</b></div>
+      <div class="kv"><span>تكلفة البضاعة مع التكاليف</span><b>${money(tot)}</b></div>
+      <div class="kv"><span>تكلفة ${qtyf(cnt)} ${esc(nm)}</span><b>${money(pc)}</b></div>
+      <div class="kv"><span>إجمالي التكلفة</span><b>${money(all)}</b></div>
+      <div class="kv" style="font-size:17px"><span>📦 تحط في كل ${esc(nm)}</span><b>${inside}</b></div>
+      <div class="kv"><span>تكلفة ال${esc(nm)} الأساسية</span><b>${money(boxCost)}</b></div>
+      <div class="kv"><span>  ↳ منها بضاعة + عبوة</span><span class="mute">${money(tot/cnt)} + ${money(pc/cnt)}</span></div>
+      <div class="kv"><span>سعر بيع ال${esc(nm)} (هامش ${mt==='amt'?money(margin):margin+'%'})</span><b>${money(bs)}</b></div>
+      <div class="kv"><span>ربح ال${esc(nm)}</span><b>${money(bs-boxCost)}</b></div>
+      <div class="kv"><span>الربح المتوقع لـ ${qtyf(cnt)} ${esc(nm)}</span><b>${money((bs-boxCost)*cnt)}</b></div>
+      ${cnt%1?'<div class="mute" style="color:var(--red)">عدد العبوات لازم يكون رقم صحيح</div>':''}`;
+    return;
+  }
   const sell=sellOf(unitCost,margin,mt), w=kg?'الكيلو':'الحبة';
   const g=v=>kg?`<div class="kv" style="padding-top:0"><span class="mute">  ↳ للغرام</span><span class="mute">${gram(v)}</span></div>`:'';
   $('fSum').innerHTML=`
@@ -288,15 +326,23 @@ function calcForm(){
 }
 function saveProduct(){
   const costs=F.costs.filter(c=>c.name||n(c.amount)).map(c=>({name:c.name||'تكلفة',amount:n(c.amount),type:c.type||'total'}));
-  const batch={id:uid(),date:today(),qty:qBase(),price:totalPrice(),costs};
   if(F.mode!=='batch'&&!F.name.trim())return toast('اكتب اسم السلعة');
-  if(batch.qty<=0)return toast('اكتب الكمية');
+  if(qBase()<=0)return toast('اكتب الكمية');
+  if(F.pack.on&&!pkOn())return toast('اكتب عدد العبوات');
+  const batch={id:uid(),date:today(),qty:qBase(),price:totalPrice(),costs};
+  let unit=F.unit,extra={};
+  if(pkOn()){
+    batch.raw={qty:qBase(),unit:F.unit};batch.qty=n(F.pack.count);
+    batch.costs.push({name:(F.pack.name||'علبة')+' ×'+qtyf(n(F.pack.count)),amount:pkCost(),type:'total',pack:true});
+    unit='pack';extra={packName:(F.pack.name||'علبة').trim(),cunit:F.unit};
+  }
+  if(F.mode==='batch'){const p=D.products.find(x=>x.id===F.pid);if(isPack(p)&&!pkOn())return toast('اكتب عدد العبوات');}
   if(F.mode==='new'){
-    D.products.push({id:uid(),name:F.name.trim(),margin:n(F.margin),mtype:F.mtype,unit:F.unit,minStock:n(F.minStock),targetStock:n(F.targetStock),batches:[batch],created:today()});
+    D.products.push({id:uid(),name:F.name.trim(),margin:n(F.margin),mtype:F.mtype,unit,...extra,minStock:n(F.minStock),targetStock:n(F.targetStock),batches:[batch],created:today()});
   }else{
     const p=D.products.find(x=>x.id===F.pid);
     if(F.mode==='batch'){p.batches.push(batch);}
-    else{p.name=F.name.trim();p.margin=n(F.margin);p.mtype=F.mtype;p.unit=F.unit;p.minStock=n(F.minStock);p.targetStock=n(F.targetStock);batch.id=p.batches[0].id;batch.date=p.batches[0].date;p.batches[0]=batch;}
+    else{p.name=F.name.trim();p.margin=n(F.margin);p.mtype=F.mtype;p.unit=unit;if(unit==='pack')Object.assign(p,extra);else{delete p.packName;delete p.cunit;}p.minStock=n(F.minStock);p.targetStock=n(F.targetStock);batch.id=p.batches[0].id;batch.date=p.batches[0].date;p.batches[0]=batch;}
   }
   save();closeSheet();render();toast('تم الحفظ');
 }
@@ -311,6 +357,7 @@ function productView(pid){
       <div class="stat hl"><div class="mute">سعر بيع ${uW(p)}</div><div class="v">${money(s.sellPrice)}</div>${isKg(p)?`<div class="mute">100غ = ${money(s.sellPrice/10)}</div>`:''}</div>
     </div>
     <div class="sum">
+      ${isPack(p)?(()=>{const b0=p.batches[p.batches.length-1];if(!b0||!b0.raw)return '';const per=b0.raw.qty/b0.qty,kg=b0.raw.unit==='kg';return `<div class="kv"><span>📦 في كل ${esc(pn(p))}</span><b>${kg?(per<1?Math.round(per*1000)+' غ':r3(per)+' كغ'):qtyf(per)+' حبة'}</b></div>`})():''}
       <div class="kv"><span>إجمالي المشترى</span><b>${qf2(p,s.bought)}</b></div>
       <div class="kv"><span>إجمالي ما صرفته</span><b>${money(s.totalCost)}</b></div>
       <div class="kv"><span>المبيعات</span><b>${money(s.revenue)}</b></div>
@@ -354,7 +401,7 @@ function saleForm(pid){
 }
 function curP(){return D.products.find(x=>x.id===$('sP').value);}
 function fillSale(){const p=curP(),kg=isKg(p);sIn='kg';
-  $('sPr').value=r3(pStats(p).sellPrice);$('sQL').textContent=kg?'الكمية':'العدد';$('sPL').textContent=kg?'سعر بيع الكيلو':'سعر بيع الحبة';
+  $('sPr').value=r3(pStats(p).sellPrice);$('sQL').textContent=kg?'الكمية':isPack(p)?'عدد ال'+pn(p):'العدد';$('sPL').textContent='سعر بيع '+uW(p);
   $('sInT').classList.toggle('hidden',!kg);calcSale();}
 function sQty(){const p=curP();return isKg(p)&&sIn==='g'?n($('sQ').value)/1000:n($('sQ').value);}
 function calcSale(){const p=curP(),s=pStats(p),kg=isKg(p);const qn=sQty(),pr=n($('sPr').value);
