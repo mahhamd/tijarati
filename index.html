@@ -97,14 +97,16 @@ nav button.on{color:var(--pri)}
 <div class="sheet-bg" id="bg"></div>
 <div class="sheet" id="sheet"></div>
 <div class="toast" id="toast"></div>
+<div id="upd" style="display:none;position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:30;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 14px;align-items:center;justify-content:space-between;gap:10px"><span id="updT">يوجد تحديث جديد للبرنامج</span><button class="sm" onclick="doUpdate()">حدّث الآن</button></div>
 <div id="ask" style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:none;align-items:center;justify-content:center;padding:24px"><div class="card" style="max-width:340px;width:100%;margin:0"><div id="askT" style="font-weight:700;margin-bottom:14px"></div><div class="row"><button class="danger block" id="askY">نعم</button><button class="ghost block" id="askN">إلغاء</button></div></div></div>
 
 <script>
 /* ========== البيانات ========== */
+const APP_VER=4;
 const KEY='tijarati_v1';
 let D={products:[],sales:[],expenses:[],settings:{cur:'د.ك',defMargin:30}};
 try{const s=localStorage.getItem(KEY);if(s)D=Object.assign(D,JSON.parse(s));}catch(e){}
-if(D.settings.cur==='ر.س')D.settings.cur='د.ك';
+if(!D.settings.cur||/ر\.?س|ريال/.test(D.settings.cur))D.settings.cur='د.ك';save();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(D));}catch(e){toast('تعذر الحفظ على الجهاز');}}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const today=()=>new Date().toISOString().slice(0,10);
@@ -410,13 +412,15 @@ function vMore(){
   if(moreTab==='set'){
     html+=`<div class="card"><label>العملة</label><input value="${esc(D.settings.cur)}" onchange="D.settings.cur=this.value;save()">
       <label>هامش الربح الافتراضي للمنتجات الجديدة %</label><input inputmode="decimal" value="${D.settings.defMargin}" onchange="D.settings.defMargin=n(this.value);save()"></div>
+      <div class="card"><b>تحديث البرنامج</b><div class="mute">الإصدار الحالي: ${APP_VER}. يحتاج إنترنت. بياناتك ما تتأثر بالتحديث.</div>
+      <button class="block" style="margin-top:12px" onclick="checkUpdate(true)">تحقق من التحديث وحدّث</button></div>
       <div class="card"><b>النسخ الاحتياطي</b><div class="mute">البيانات محفوظة داخل الجوال فقط. إذا مسحت بيانات سفاري تضيع، فخذ نسخة كل فترة واحفظها في الملفات أو أرسلها لنفسك.</div>
       <button class="block" style="margin-top:12px" onclick="exportData()">تصدير نسخة احتياطية</button>
       <button class="block ghost" style="margin-top:8px" onclick="$('imp').click()">استرجاع من نسخة</button>
       <input type="file" id="imp" accept=".json,application/json" class="hidden" onchange="importData(this)">
       <button class="block ghost" style="margin-top:8px" onclick="exportCSV()">تصدير المبيعات (Excel CSV)</button></div>
       <div class="card"><button class="danger block" onclick="ask('مسح كل البيانات نهائياً؟ لا يمكن التراجع',()=>{D.products=[];D.sales=[];D.expenses=[];save();render();toast('تم المسح')})">مسح كل البيانات</button></div>
-      <div class="mute" style="text-align:center;padding:8px">تجارتي · الإصدار 3 · يعمل بدون إنترنت</div>`;
+      <div class="mute" style="text-align:center;padding:8px">تجارتي · الإصدار ${APP_VER} · يعمل بدون إنترنت</div>`;
   }
   if(moreTab==='ideas'){
     const I=[
@@ -445,6 +449,24 @@ function exportCSV(){const rows=[['التاريخ','المنتج','العدد','
 function importData(inp){const f=inp.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const x=JSON.parse(rd.result);if(!x.products)throw 0;ask('استبدال البيانات الحالية بالنسخة؟',()=>{D=Object.assign({products:[],sales:[],expenses:[],settings:{cur:'د.ك',defMargin:30}},x);save();render();toast('تم الاسترجاع');});}catch(e){toast('الملف غير صالح')}};rd.readAsText(f);}
 
 render();
+/* ---- التحديث ---- */
+async function doUpdate(){
+  toast('جاري التحديث…');
+  try{if('serviceWorker' in navigator){const rs=await navigator.serviceWorker.getRegistrations();for(const r of rs)await r.unregister();}}catch(e){}
+  try{if(window.caches){const ks=await caches.keys();for(const k of ks)await caches.delete(k);}}catch(e){}
+  location.replace(location.pathname+'?v='+Date.now());
+}
+async function checkUpdate(manual){
+  if(!navigator.onLine){if(manual)toast('تحتاج اتصال بالإنترنت');return;}
+  try{
+    const r=await fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'});
+    const t=await r.text();const m=t.match(/APP_VER=(\d+)/);const v=m?+m[1]:0;
+    if(v>APP_VER){$('updT').textContent='يوجد إصدار جديد ('+v+')';$('upd').style.display='flex';if(manual)doUpdate();}
+    else if(manual){ask('أنت على آخر إصدار ('+APP_VER+'). تبي تعيد تحميل البرنامج من جديد؟',doUpdate);}
+  }catch(e){if(manual)toast('تعذر التحقق');}
+}
+if(location.protocol.startsWith('http'))setTimeout(()=>checkUpdate(false),1500);
+if(location.search.includes('v='))history.replaceState(null,'',location.pathname);
 // عمل بدون إنترنت عند الرفع على استضافة (GitHub Pages)
 if('serviceWorker' in navigator && location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}}
 </script>
