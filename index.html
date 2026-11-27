@@ -104,7 +104,7 @@ nav button.on{color:var(--pri)}
 
 <script>
 /* ========== البيانات ========== */
-const APP_VER=9;
+const APP_VER=10;
 const KEY='tijarati_v1';
 let D={products:[],sales:[],expenses:[],settings:{cur:'د.ك',defMargin:30}};
 try{const s=localStorage.getItem(KEY);if(s)D=Object.assign(D,JSON.parse(s));}catch(e){}
@@ -138,21 +138,27 @@ function batchTotal(b){
   (b.costs||[]).forEach(c=>{t+= c.type==='unit'? n(c.amount)*rq : n(c.amount)});
   return t;
 }
+function offerPrice(base,o){if(!o)return base;const v=n(o.value);
+  if(o.type==='pct')return Math.max(0,base*(1-v/100));if(o.type==='amt')return Math.max(0,base-v);if(o.type==='price')return v;return base;}
+function priceHTML(s,big){return s.hasOffer?`<s class="mute" style="font-size:13px">${money(s.basePrice)}</s> <span style="color:var(--red)">${money(s.sellPrice)}</span>`:money(s.sellPrice);}
 function pStats(p){
   const bought=p.batches.reduce((a,b)=>a+n(b.qty),0);
-  const totalCost=p.batches.reduce((a,b)=>a+batchTotal(b),0);
+  const extras=(p.extras||[]).reduce((a,e)=>a+n(e.amount),0);
+  const totalCost=p.batches.reduce((a,b)=>a+batchTotal(b),0)+extras;
   const purchase=p.batches.reduce((a,b)=>a+n(b.price),0);
-  const unitCost=bought?totalCost/bought:0;
   const unitBuy=bought?purchase/bought:0;
   const sales=D.sales.filter(s=>s.pid===p.id);
   const sold=sales.reduce((a,s)=>a+n(s.qty),0);
   const revenue=sales.reduce((a,s)=>a+n(s.qty)*n(s.price),0);
   const cogs=sales.reduce((a,s)=>a+n(s.qty)*n(s.unitCost),0);
   const stock=bought-sold;
-  const sellPrice=sellOf(unitCost,p.margin,p.mtype);
+  // تكلفة الوحدة = قيمة المخزون المتبقي ÷ الكمية المتبقية (تشمل أي تكاليف أُضيفت لاحقاً)
+  const unitCost=stock>1e-9?Math.max(0,totalCost-cogs)/stock:(bought?totalCost/bought:0);
+  const basePrice=n(p.fixedPrice)>0?n(p.fixedPrice):sellOf(unitCost,p.margin,p.mtype);
+  const sellPrice=offerPrice(basePrice,p.offer);
   const min=n(p.minStock), target=n(p.targetStock)||min;
   const need=stock<=min && target>0 ? Math.max(0,target-stock) : 0;
-  return {bought,totalCost,purchase,unitCost,unitBuy,sold,revenue,cogs,profit:revenue-cogs,stock,sellPrice,
+  return {bought,totalCost,extras,purchase,unitCost,unitBuy,sold,revenue,cogs,profit:revenue-cogs,stock,sellPrice,basePrice,hasOffer:!!(p.offer&&sellPrice!==basePrice),
     unitProfit:sellPrice-unitCost,expectedProfit:(sellPrice-unitCost)*stock,stockValue:stock*unitCost,
     min,target,need,needCost:need*unitCost,status:stock<=0?'out':(stock<=min?'low':'ok')};
 }
@@ -176,7 +182,7 @@ document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>go(b.dataset.v
 function go(v){cur=v;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));render();window.scrollTo(0,0);}
 function ask(msg,fn){const w=$('ask');$('askT').textContent=msg;w.style.display='flex';$('askY').onclick=()=>{w.style.display='none';fn()};$('askN').onclick=()=>w.style.display='none';}
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1800);}
-function openSheet(html){$('sheet').innerHTML='<div style="width:40px;height:5px;background:var(--line);border-radius:9px;margin:0 auto 10px"></div>'+html;$('sheet').classList.add('open');$('bg').style.display='block';}
+function openSheet(html){$('sheet').innerHTML='<div style="position:sticky;top:-16px;z-index:2;background:var(--card);margin:-16px -16px 6px;padding:10px 12px 6px;display:flex;align-items:center;justify-content:space-between"><span style="width:34px"></span><span style="width:40px;height:5px;background:var(--line);border-radius:9px"></span><button aria-label="إغلاق" onclick="closeSheet()" style="background:var(--line);color:var(--ink);width:34px;height:34px;padding:0;border-radius:50%;font-size:15px">✕</button></div>'+html;$('sheet').classList.add('open');$('bg').style.display='block';}
 function closeSheet(){$('sheet').classList.remove('open');$('bg').style.display='none';}
 $('bg').onclick=closeSheet;
 
@@ -208,7 +214,7 @@ function vProductsList(){
       <div class="row between"><h3>${esc(p.name)}${isKg(p)?' <span class="pill p-ok">بالكيلو</span>':''}${isPack(p)?' <span class="pill p-ok">'+esc(pn(p))+'</span>':''}</h3>${st}</div>
       <div class="grid2" style="margin-top:10px">
         <div><div class="mute">تكلفة ${uW(p)}</div><b class="num">${money(s.unitCost)}</b>${isKg(p)?`<div class="mute">100غ = ${money(s.unitCost/10)}</div>`:''}</div>
-        <div><div class="mute">سعر بيع ${uW(p)}</div><b class="num" style="color:var(--pri)">${money(s.sellPrice)}</b>${isKg(p)?`<div class="mute">100غ = ${money(s.sellPrice/10)}</div>`:''}</div>
+        <div><div class="mute">سعر بيع ${uW(p)}</div><b class="num" style="color:var(--pri)">${priceHTML(s)}</b>${s.hasOffer?' <span class="pill p-out">عرض</span>':''}${isKg(p)?`<div class="mute">100غ = ${money(s.sellPrice/10)}</div>`:''}</div>
         <div><div class="mute">المخزون</div><b class="num">${qf(p,s.stock)}</b></div>
         <div><div class="mute">المباع</div><b class="num">${qf(p,s.sold)}</b></div>
       </div>
@@ -354,7 +360,7 @@ function productView(pid){
       <div class="stat"><div class="mute">المخزون</div><div class="v">${qf(p,s.stock)}</div></div>
       <div class="stat"><div class="mute">المباع</div><div class="v">${qf(p,s.sold)}</div></div>
       <div class="stat"><div class="mute">تكلفة ${uW(p)}</div><div class="v">${money(s.unitCost)}</div>${isKg(p)?`<div class="mute">100غ = ${money(s.unitCost/10)}</div>`:''}</div>
-      <div class="stat hl"><div class="mute">سعر بيع ${uW(p)}</div><div class="v">${money(s.sellPrice)}</div>${isKg(p)?`<div class="mute">100غ = ${money(s.sellPrice/10)}</div>`:''}</div>
+      <div class="stat hl"><div class="mute">سعر بيع ${uW(p)}${s.hasOffer?' (عرض)':''}</div><div class="v">${s.hasOffer?`<s style="opacity:.7;font-size:14px">${money(s.basePrice)}</s> `:''}${money(s.sellPrice)}</div>${isKg(p)?`<div class="mute">100غ = ${money(s.sellPrice/10)}</div>`:''}</div>
     </div>
     <div class="sum">
       ${isPack(p)?(()=>{const b0=p.batches[p.batches.length-1];if(!b0||!b0.raw)return '';const per=b0.raw.qty/b0.qty,kg=b0.raw.unit==='kg';return `<div class="kv"><span>📦 في كل ${esc(pn(p))}</span><b>${kg?(per<1?Math.round(per*1000)+' غ':r3(per)+' كغ'):qtyf(per)+' حبة'}</b></div>`})():''}
@@ -363,12 +369,20 @@ function productView(pid){
       <div class="kv"><span>المبيعات</span><b>${money(s.revenue)}</b></div>
       <div class="kv"><span>صافي الربح المحقق</span><b>${money(s.profit)}</b></div>
       <div class="kv"><span>الربح المتوقع للمخزون الباقي</span><b>${money(s.expectedProfit)}</b></div>
-      <div class="kv"><span>هامش الربح</span><b>${mLabel(p.margin,p.mtype||'pct',p)}</b></div>
+      <div class="kv"><span>${n(p.fixedPrice)>0?'سعر البيع مثبّت':'هامش الربح'}</span><b>${n(p.fixedPrice)>0?money(p.fixedPrice):mLabel(p.margin,p.mtype||'pct',p)}</b></div>
+      <div class="kv"><span>ربح ${uW(p)} الحالي</span><b style="color:${s.unitProfit<0?'var(--red)':''}">${money(s.unitProfit)}</b></div>
     </div>
+    ${n(p.fixedPrice)>0?`<div class="mute" style="margin-top:6px">السعر مثبّت بعد إضافة تكلفة لاحقة. <a href="#" onclick="event.preventDefault();unfix('${pid}')">رجّعه يحسب بالهامش</a></div>`:''}
+    ${p.offer?`<div class="card" style="margin:10px 0 0;background:var(--red2);border-color:var(--red2)"><div class="row between"><div><b style="color:var(--red)">عرض فعّال</b><div class="mute">${offerTxt(p.offer)} · من ${p.offer.date}</div></div><button class="sm danger" onclick="endOffer('${pid}')">إنهاء العرض</button></div></div>`:''}
     <div class="row" style="margin-top:12px">
       <button class="block" onclick="closeSheet();saleForm('${pid}')">بيع</button>
       <button class="block ghost" onclick="productForm('${pid}','batch')">شراء دفعة</button>
     </div>
+    <div class="row" style="margin-top:8px">
+      <button class="block ghost" onclick="extraForm('${pid}')">+ تكلفة لاحقة</button>
+      <button class="block ghost" onclick="offerForm('${pid}')">${p.offer?'تعديل العرض':'عرض / تخفيض'}</button>
+    </div>
+    ${(p.extras||[]).length?`<h3 style="margin:18px 0 4px">تكاليف أُضيفت لاحقاً</h3><div class="list">${p.extras.map(e=>`<div class="item"><div><b>${esc(e.name)}</b><div class="mute">${e.date} · على ${qf(p,e.onStock)} متبقية</div></div><div class="row"><b class="num" style="color:var(--red)">${money(e.amount)}</b><button class="x sm" onclick="delExtra('${pid}','${e.id}')">✕</button></div></div>`).join('')}</div>`:''}
     <h3 style="margin:18px 0 4px">دفعات الشراء</h3>
     <div class="list">${p.batches.map((b,i)=>`<div class="item"><div><b>${qf2(p,b.qty)}</b><div class="mute">${b.date} · ${(b.costs||[]).map(c=>esc(c.name)+': '+qtyf(c.amount)+(c.type==='unit'?(isKg(p)?'/كيلو':'/حبة'):'')).join('، ')||'بدون تكاليف'}</div></div><div style="text-align:left"><b class="num">${money(batchTotal(b))}</b><div class="mute">${money(b.qty?batchTotal(b)/b.qty:0)}/${isKg(p)?'كيلو':'حبة'}</div>${i>0?`<button class="x sm" style="margin-top:4px" onclick="delBatch('${pid}','${b.id}')">حذف</button>`:''}</div></div>`).join('')}</div>
     <h3 style="margin:18px 0 4px">آخر المبيعات</h3>
@@ -376,6 +390,71 @@ function productView(pid){
     <button class="danger block" style="margin-top:18px" onclick="delProduct('${pid}')">حذف المنتج</button>`);
 }
 function delBatch(pid,bid){ask('حذف هذه الدفعة؟',()=>{const p=D.products.find(x=>x.id===pid);p.batches=p.batches.filter(b=>b.id!==bid);save();productView(pid);render();});}
+/* ---- تكلفة لاحقة + عروض ---- */
+let X=null;
+function extraForm(pid){
+  const p=D.products.find(x=>x.id===pid),s=pStats(p);
+  if(s.stock<=0)return toast('ما فيه مخزون متبقي');
+  X={pid,name:'',amount:'',date:today(),mode:'profit'};
+  openSheet(`<h2>تكلفة لاحقة: ${esc(p.name)}</h2>
+    <div class="mute">تنضاف على المخزون المتبقي (${qf(p,s.stock)}) وتتوزع عليه.</div>
+    <label>المسمى</label><input list="xL" placeholder="مثلاً: تخزين، جمارك، تلف" oninput="X.name=this.value"><datalist id="xL"><option>تخزين</option><option>جمارك</option><option>نقل إضافي</option><option>تلف</option><option>تغليف</option></datalist>
+    <div class="grid2"><div><label>المبلغ</label><input inputmode="decimal" oninput="X.amount=this.value;calcExtra()"></div><div><label>التاريخ</label><input type="date" value="${today()}" oninput="X.date=this.value"></div></div>
+    <label>وش تبي يصير بسعر البيع؟</label>
+    <div class="tabs" style="margin:0">${tb(true,'xmP','ينخصم من الربح (السعر يبقى)',"X.mode='profit';calcExtra()")}${tb(false,'xmU','ينضاف على سعر البيع',"X.mode='price';calcExtra()")}</div>
+    <div class="sum" id="xSum"></div>
+    <div class="row" style="margin-top:14px"><button class="block" onclick="saveExtra()">إضافة</button><button class="ghost" onclick="productView('${pid}')">رجوع</button></div>`);
+  calcExtra();
+}
+function simExtra(p){const q=JSON.parse(JSON.stringify(p)),s0=pStats(p);(q.extras=q.extras||[]).push({amount:n(X.amount)});
+  if(X.mode==='profit'&&!(n(q.fixedPrice)>0))q.fixedPrice=s0.basePrice;
+  if(X.mode==='price')delete q.fixedPrice;return q;}
+function calcExtra(){
+  const p=D.products.find(x=>x.id===X.pid),a=pStats(p),b=pStats(simExtra(p));
+  $('xmP').className='sm'+(X.mode==='profit'?'':' ghost');$('xmU').className='sm'+(X.mode==='price'?'':' ghost');
+  const row=(l,x,y,red)=>`<div class="kv"><span>${l}</span><b>${money(x)} ← <span style="color:${red&&y<x?'var(--red)':''}">${money(y)}</span></b></div>`;
+  $('xSum').innerHTML=`<div class="kv"><span>تنضاف على كل ${uW(p).replace('ال','')}</span><b>${money(n(X.amount)/a.stock)}</b></div>
+    ${row('تكلفة '+uW(p),a.unitCost,b.unitCost)}${row('سعر بيع '+uW(p),a.sellPrice,b.sellPrice)}${row('ربح '+uW(p),a.unitProfit,b.unitProfit,1)}${row('الربح المتوقع للباقي',a.expectedProfit,b.expectedProfit,1)}
+    ${b.unitProfit<0?'<div class="mute" style="color:var(--red)">⚠️ بتبيع بخسارة بهالسعر</div>':''}`;
+}
+function saveExtra(){
+  if(n(X.amount)<=0)return toast('اكتب المبلغ');
+  const p=D.products.find(x=>x.id===X.pid),s0=pStats(p);
+  if(X.mode==='profit'&&!(n(p.fixedPrice)>0))p.fixedPrice=s0.basePrice;
+  if(X.mode==='price')delete p.fixedPrice;
+  (p.extras=p.extras||[]).push({id:uid(),name:X.name.trim()||'تكلفة إضافية',amount:n(X.amount),date:X.date||today(),onStock:s0.stock});
+  save();render();productView(X.pid);toast('تمت الإضافة');
+}
+function delExtra(pid,id){ask('حذف هذه التكلفة؟',()=>{const p=D.products.find(x=>x.id===pid);p.extras=p.extras.filter(e=>e.id!==id);save();render();productView(pid);});}
+function unfix(pid){const p=D.products.find(x=>x.id===pid);delete p.fixedPrice;save();render();productView(pid);}
+function offerTxt(o){return o.type==='pct'?'خصم '+n(o.value)+'%':o.type==='amt'?'خصم '+money(o.value):'سعر العرض '+money(o.value);}
+let O=null;
+function offerForm(pid){
+  const p=D.products.find(x=>x.id===pid);
+  O={pid,type:p.offer?p.offer.type:'pct',value:p.offer?p.offer.value:''};
+  openSheet(`<h2>عرض على ${esc(p.name)}</h2>
+    <div class="mute">ينطبق على المخزون المتبقي (${qf(p,pStats(p).stock)}) ويصير هو السعر الافتراضي في البيع.</div>
+    <label>نوع العرض</label>
+    <div class="tabs" style="margin:0">${tb(O.type==='pct','oP','خصم %',"O.type='pct';calcOffer()")}${tb(O.type==='amt','oA','خصم بالمبلغ',"O.type='amt';calcOffer()")}${tb(O.type==='price','oN','سعر جديد',"O.type='price';calcOffer()")}</div>
+    <label id="oL">النسبة</label><input inputmode="decimal" value="${O.value}" oninput="O.value=this.value;calcOffer()">
+    <div class="sum" id="oSum"></div>
+    <div class="row" style="margin-top:14px"><button class="block" onclick="saveOffer()">تفعيل العرض</button>${p.offer?`<button class="danger" onclick="endOffer('${pid}')">إنهاء</button>`:''}<button class="ghost" onclick="productView('${pid}')">رجوع</button></div>`);
+  calcOffer();
+}
+function calcOffer(){
+  const p=D.products.find(x=>x.id===O.pid),q=JSON.parse(JSON.stringify(p));delete q.offer;const a=pStats(q);
+  q.offer={type:O.type,value:O.value};const b=pStats(q);
+  ['oP','oA','oN'].forEach((id,i)=>$(id).className='sm'+(['pct','amt','price'][i]===O.type?'':' ghost'));
+  $('oL').textContent=O.type==='pct'?'نسبة الخصم %':O.type==='amt'?'مبلغ الخصم على '+uW(p):'سعر '+uW(p)+' الجديد';
+  $('oSum').innerHTML=`<div class="kv"><span>السعر قبل</span><b>${money(a.sellPrice)}</b></div>
+    <div class="kv"><span>سعر العرض</span><b style="color:var(--red)">${money(b.sellPrice)}</b></div>
+    <div class="kv"><span>تكلفة ${uW(p)}</span><b>${money(b.unitCost)}</b></div>
+    <div class="kv"><span>ربح ${uW(p)}</span><b>${money(a.unitProfit)} ← ${money(b.unitProfit)}</b></div>
+    <div class="kv"><span>الربح المتوقع للباقي</span><b>${money(a.expectedProfit)} ← ${money(b.expectedProfit)}</b></div>
+    ${b.unitProfit<0?'<div class="mute" style="color:var(--red)">⚠️ سعر العرض أقل من التكلفة، بتبيع بخسارة '+money(-b.unitProfit)+' في كل '+uW(p).replace('ال','')+'</div>':''}`;
+}
+function saveOffer(){if(n(O.value)<=0)return toast('اكتب قيمة العرض');const p=D.products.find(x=>x.id===O.pid);p.offer={type:O.type,value:n(O.value),date:today()};save();render();productView(O.pid);toast('تم تفعيل العرض');}
+function endOffer(pid){const p=D.products.find(x=>x.id===pid);delete p.offer;save();render();productView(pid);toast('انتهى العرض');}
 function delProduct(pid){ask('حذف المنتج وكل مبيعاته؟',()=>{D.products=D.products.filter(p=>p.id!==pid);D.sales=D.sales.filter(s=>s.pid!==pid);save();closeSheet();render();});}
 
 /* ---- المبيعات ---- */
