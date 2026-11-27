@@ -10,7 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="تجارتي">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230f766e'/%3E%3Cpath d='M45 70h90l-10 60H55z' fill='none' stroke='white' stroke-width='10' stroke-linejoin='round'/%3E%3Cpath d='M70 70V58a20 20 0 0 1 40 0v12' fill='none' stroke='white' stroke-width='10'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=5">
+<link rel="icon" type="image/png" href="icon-192.png">
 <title>تجارتي</title>
 <style>
 :root{
@@ -102,7 +103,7 @@ nav button.on{color:var(--pri)}
 
 <script>
 /* ========== البيانات ========== */
-const APP_VER=4;
+const APP_VER=5;
 const KEY='tijarati_v1';
 let D={products:[],sales:[],expenses:[],settings:{cur:'د.ك',defMargin:30}};
 try{const s=localStorage.getItem(KEY);if(s)D=Object.assign(D,JSON.parse(s));}catch(e){}
